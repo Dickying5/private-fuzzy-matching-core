@@ -1,0 +1,1 @@
+"""Party B protocol module."""

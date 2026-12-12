@@ -1,0 +1,88 @@
+{
+  "_comment": [
+    "Opt-in name-alias candidate fix; original benchmark/configuration is unchanged.",
+    "Cluster original entities exactly as before; index separate aliases within each entity cluster.",
+    "Weights, feature dimensions, CKKS parameters and probes unchanged. Threshold from calibration only.",
+    "10,000 source entities expand to 15,209 candidates; additional memory and HE work are expected.",
+    "Previously inspected evaluation set is a regression check, not independent confirmation."
+  ],
+  "schema": {
+    "similarity_threshold": 0.6533689103246525,
+    "name_attribute": "name",
+    "standardize_cluster": true,
+    "attributes": [
+      {
+        "name": "name",
+        "kind": "fuzzy_text",
+        "weight": 0.4,
+        "cluster_dim": 200,
+        "match_dim": 50
+      },
+      {
+        "name": "dob",
+        "kind": "date",
+        "weight": 0.25,
+        "blocks": 2,
+        "buckets_per_block": 512,
+        "seed": 20261014,
+        "on_invalid": "missing"
+      },
+      {
+        "name": "city",
+        "kind": "exact",
+        "weight": 0.15,
+        "blocks": 2,
+        "buckets_per_block": 512,
+        "seed": 20261016,
+        "normalize": "casefold"
+      },
+      {
+        "name": "phone",
+        "kind": "exact",
+        "weight": 0.2,
+        "blocks": 2,
+        "buckets_per_block": 512,
+        "seed": 20261015,
+        "normalize": "digits"
+      }
+    ]
+  },
+  "attribute_columns": {
+    "name": [
+      "name_local",
+      "name_romanized"
+    ],
+    "dob": "dob",
+    "city": "city",
+    "phone": "phone"
+  },
+  "id_column": "record_id",
+  "database": "data/fused_multilingual_10k/database.csv",
+  "queries": "data/fused_multilingual_10k/queries.csv",
+  "query_id_column": "query_id",
+  "labels": "data/fused_multilingual_10k/labels.csv",
+  "_calibration": {
+    "source": "calibration queries only",
+    "rule": "max calibration non-entity-alias impostor + margin; never lower original tau",
+    "margin": 0.001,
+    "impostor_ceiling": 0.6523689103246525,
+    "weights": "unchanged"
+  },
+  "database_aliases": {
+    "attribute": "name",
+    "columns": [
+      "name_local",
+      "name_romanized"
+    ]
+  },
+  "_alias_validation": {
+    "calibration_gate_passed": true,
+    "original_calibration_tp": 129,
+    "new_calibration_tp": 131,
+    "calibration_fp": 0,
+    "source_entities": 10000,
+    "encoded_candidates": 15209,
+    "cluster_geometry": "unchanged source-entity clustering",
+    "default_changed": false
+  }
+}
