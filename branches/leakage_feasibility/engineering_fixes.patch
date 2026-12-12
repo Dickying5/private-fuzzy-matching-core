@@ -1,0 +1,869 @@
+diff -ruN -x __pycache__ a/core_ckks/config/params.py core_ckks/config/params.py
+--- a/core_ckks/config/params.py	2026-12-08 12:38:49.918027200 -0700
++++ b/core_ckks/config/params.py	2026-12-08 14:04:31.271384783 -0700
+@@ -31,6 +31,12 @@
+ # top-3 imposes a hard cap of at most 3 clusters' columns at the cost of
+ # lowering recall from 1.0000 to top-3. This trade-off is deliberate: without a
+ # cost cap, exhaustive probing is unsuitable for production.
++#
++# Correction: early stop may only save Party A's decryptions. If B stops when A
++# stops, B learns whether A's query matched (and where), so B always evaluates
++# probes * max_size columns. Exhaustive probing is therefore a full padded scan
++# for every query, matching or not; the early-stop savings quoted elsewhere in
++# this repo are not available to a leak-free deployment.
+ DEFAULT_MULTI_ATTRIBUTE_PROBES = 3
+ 
+ 
+@@ -69,6 +75,11 @@
+     =======  =====  ==============  ==========  =========
+ 
+     A full linear scan is 5000 columns, so every row here is a >8x reduction.
++
++    **Caveat:** these column counts assume B stops when A's early stop fires,
++    which tells B whether the query matched. Under the leak-free fixed schedule
++    B scans ``probes * max_size`` columns per query regardless of the outcome,
++    so this table measures A's decryptions, not B's private Round-2 cost.
+     Means over k-means seeds 7/13/42; ``p95`` is the per-seed p95 averaged, not a
+     max (a max from one initialization is not a stable number).
+ 
+diff -ruN -x __pycache__ a/core_ckks/multi_attribute/batched_protocol.py core_ckks/multi_attribute/batched_protocol.py
+--- a/core_ckks/multi_attribute/batched_protocol.py	2026-10-25 11:36:03.600670300 -0700
++++ b/core_ckks/multi_attribute/batched_protocol.py	2026-12-08 14:04:23.087385390 -0700
+@@ -86,12 +86,20 @@
+ 
+ 
+ def compare_batch_centroids(request: FeatureStream, centroids: np.ndarray,
+-                             session: serial.MultiPublicSession, *, progress=None) -> list[bytes]:
+-    """B: stream one feature at a time, accumulate all centroid score tiles."""
++                             session: serial.MultiPublicSession, *, progress=None,
++                             offsets: np.ndarray | None = None) -> list[bytes]:
++    """B: stream one feature at a time, accumulate all centroid score tiles.
++
++    ``offsets`` are B's per-centroid constants from scaler folding.
++    """
+     matrix = np.asarray(centroids, dtype=np.float64)
+     if matrix.ndim != 2 or not matrix.size or not np.isfinite(matrix).all():
+         raise ValueError("centroids must be a nonempty finite matrix")
+     k, d = matrix.shape
++    if offsets is not None:
++        offsets = np.asarray(offsets, dtype=np.float64)
++        if offsets.shape != (k,) or not np.isfinite(offsets).all():
++            raise ValueError("offsets must be a finite vector with one entry per centroid")
+     m, width = request.layout.batch_size, request.layout.tile_width
+     acc = [None] * ((k + width - 1) // width)
+     for f, query in enumerate(_load_features(request, session, d)):
+@@ -107,8 +115,15 @@
+             else:
+                 acc[tile] += term
+         _report(progress, "round1_features", f + 1, d)
+-    return [(value if value is not None else ts.ckks_vector(
+-        session.context, [0.0] * request.layout.active_slots)).serialize() for value in acc]
++    acc = [value if value is not None else ts.ckks_vector(
++        session.context, [0.0] * request.layout.active_slots) for value in acc]
++    if offsets is not None:
++        for tile in range(len(acc)):
++            start = tile * width
++            values = np.zeros(width)
++            values[:min(width, k - start)] = offsets[start:start + width]
++            acc[tile] = acc[tile] + np.tile(values, m).tolist()
++    return [value.serialize() for value in acc]
+ 
+ 
+ def _decrypt_tiles(blobs: Iterable[bytes], context: ts.Context,
+@@ -309,7 +324,8 @@
+     communication["up1_bytes"] += len(session.context_id.encode("ascii"))
+     first = FeatureStream(session.context_id, first_layout, schema.cluster_dim,
+                           stream(standardized, first_layout, "up1_bytes"))
+-    response = compare_batch_centroids(first, artifacts.centroids, public_session, progress=progress)
++    response = compare_batch_centroids(first, artifacts.centroids, public_session, progress=progress,
++                                       offsets=artifacts.centroid_offsets)
+     communication["down1_bytes"] = sum(map(len, response))
+     first_done = perf_counter()
+     centroid_scores = _decrypt_tiles(response, session.secret_context, first_layout, k)
+@@ -339,6 +355,7 @@
+             checked_columns=p * artifacts.max_size, first_positive_column=column,
+             artifacts=artifacts, probed_clusters=tuple(map(int, order[i])),
+             first_positive_cluster=int(order[i, probe]) if found else None,
++            scanned_columns=p * artifacts.max_size,
+         ))
+     communication["total_bytes"] = sum(communication[key] for key in
+                                         ("up1_bytes", "down1_bytes", "up2_bytes", "down2_bytes"))
+diff -ruN -x __pycache__ a/core_ckks/multi_attribute/protocol.py core_ckks/multi_attribute/protocol.py
+--- a/core_ckks/multi_attribute/protocol.py	2026-12-08 12:39:10.564972900 -0700
++++ b/core_ckks/multi_attribute/protocol.py	2026-12-08 14:04:23.087385390 -0700
+@@ -13,6 +13,7 @@
+ from ckks.keys import encrypt, serialize_public_context
+ from ckks.operations import add_plain, dot_ct_ct, dot_ct_pt, matmul_ct_pt
+ from clustering.kmeans_cosine import run_cosine_kmeans
++from preprocessing.normalizer import fold_standardization
+ from config.params import (
+     CLUSTER_MATRIX_MAX_BYTES,
+     KMEANS_ITERATIONS,
+@@ -64,6 +65,8 @@
+ class MultiOfflineArtifacts:
+     centroids: np.ndarray
+     cluster_matrix: np.ndarray
++    # A-facing query transform: identity once B folds its private scaler into
++    # ``centroids``/``centroid_offsets``. Never put B's real statistics here.
+     scaler_mean: np.ndarray
+     scaler_scale: np.ndarray
+     cluster_assignments: np.ndarray
+@@ -76,6 +79,8 @@
+     # only. Private Round 2 must always scan max_size columns rather than
+     # truncating to a secret cluster's size, which would leak the chosen cluster.
+     cluster_sizes: np.ndarray | None = None
++    # Per-centroid plaintext offsets B adds in Round 1 (None = all zero).
++    centroid_offsets: np.ndarray | None = None
+ 
+     def width_of(self, cluster_index: int) -> int:
+         """Return the number of occupied columns in the given cluster."""
+@@ -115,6 +120,7 @@
+ class MultiProtocolRun:
+     catch: bool
+     selected_cluster: int
++    # Columns A decrypted (A-local early stop may make this < scanned_columns).
+     checked_columns: int
+     first_positive_column: int | None
+     artifacts: MultiOfflineArtifacts
+@@ -122,6 +128,8 @@
+     probed_clusters: tuple[int, ...] = ()
+     first_positive_cluster: int | None = None
+     communication: dict[str, int] = field(default_factory=dict)
++    # Columns B evaluated and shipped: always probes * max_size (public schedule).
++    scanned_columns: int = 0
+ 
+ 
+ def _build_cluster_matrix(
+@@ -211,6 +219,15 @@
+         match_vectors, assignments, centroids.shape[0]
+     )
+ 
++    # B's scaler statistics are per-bucket frequencies of B's own database
++    # (for exact-hash attributes, mean_ is literally the bucket occupancy).
++    # Fold them into the centroids so A encrypts its raw vector instead.
++    centroids, centroid_offsets = fold_standardization(
++        centroids, scaler_mean, scaler_scale
++    )
++    scaler_mean = np.zeros_like(scaler_mean)
++    scaler_scale = np.ones_like(scaler_scale)
++
+     return MultiOfflineArtifacts(
+         centroids=centroids,
+         cluster_matrix=cluster_matrix,
+@@ -220,6 +237,7 @@
+         max_size=max_size,
+         schema=schema,
+         cluster_sizes=cluster_sizes,
++        centroid_offsets=centroid_offsets,
+     )
+ 
+ 
+@@ -317,10 +335,21 @@
+     centroids: np.ndarray,
+     *,
+     public_session: MultiPublicSession | None = None,
++    offsets: np.ndarray | None = None,
+ ) -> list[bytes]:
++    """Round 1 on B: ``<Enc(q), c_j> + offset_j`` for every centroid.
++
++    Pass ``artifacts.centroid_offsets`` together with ``artifacts.centroids``;
++    folded centroids without their offsets give a wrong cluster ranking.
++    """
+     matrix = np.asarray(centroids, dtype=np.float64)
+     if matrix.ndim != 2:
+         raise ValueError("centroids must be 2-D")
++    offs = None
++    if offsets is not None:
++        offs = np.asarray(offsets, dtype=np.float64)
++        if offs.shape != (matrix.shape[0],) or not np.isfinite(offs).all():
++            raise ValueError("offsets must be a finite vector with one entry per centroid")
+     ctx = _request_context(
+         public_session if public_session is not None else request.public_context_bytes,
+         request.context_id,
+@@ -330,7 +359,10 @@
+         raise ValueError(
+             f"query dim {enc_query.size()} does not match centroid dim {matrix.shape[1]}"
+         )
+-    return [dot_ct_pt(enc_query, centroid).serialize() for centroid in matrix]
++    scores = [dot_ct_pt(enc_query, centroid) for centroid in matrix]
++    if offs is not None:
++        scores = [add_plain(score, float(o)) for score, o in zip(scores, offs)]
++    return [score.serialize() for score in scores]
+ 
+ 
+ def _decrypt_centroid_scores(
+@@ -387,10 +419,14 @@
+ ) -> tuple[MultiSecondRoundRequest, tuple[int, ...]]:
+     """Select clusters to probe and emit an encrypted one-hot selector per probe.
+ 
+-    Probes are ordered by descending centroid score so Round 2 early-stopping
++    Probes are ordered by descending centroid score so A's local early stop
+     hits the true cluster as quickly as possible. On FEBRL, the true cluster's
+-    average rank is ~0.3, so exhaustive probing with early stop scans only a
+-    small fraction of the database for matching queries.
++    average rank is ~0.3.
++
++    Cost caveat: the "scans only a small fraction" figures below were measured
++    with B stopping when A stopped, which leaks the match outcome to B. Under
++    the fixed public schedule B always evaluates ``probes * max_size`` columns,
++    so exhaustive probing costs a full padded scan for every query.
+ 
+     A fixed probe count is used rather than score-gap thresholding because on
+     FEBRL (5000 DB), when the true cluster is not ranked first, its score gap
+@@ -524,7 +560,9 @@
+     """Consume a ``(cluster_index, column_index, ciphertext)`` stream to detect matches.
+ 
+     With multi-probing, ``early_stop`` applies across clusters: decryption stops
+-    at the first column exceeding ``eps``, avoiding work on lower-ranked probes.
++    at the first column exceeding ``eps``. This saves A's decryptions only; B
++    must still evaluate and ship every probe x column (see
++    ``run_multi_attribute_protocol``), or B learns the match outcome.
+     """
+ 
+     if not np.isfinite(eps) or eps < 0:
+@@ -623,7 +661,10 @@
+     if public_session is None:
+         public_session = accept_multi_public_session(first_req.public_context_bytes)
+     enc_centroid_scores = compare_multi_to_centroids(
+-        first_req, artifacts.centroids, public_session=public_session
++        first_req,
++        artifacts.centroids,
++        public_session=public_session,
++        offsets=artifacts.centroid_offsets,
+     )
+     second_req, probed_clusters = choose_multi_clusters(
+         enc_centroid_scores, state, probes=probes
+@@ -661,6 +702,10 @@
+         catch, checked, first_positive, first_probe = decrypt_multi_probe(
+             stream, state, **decrypt_kwargs,
+         )
++        # Fixed public schedule: B finishes every probe x max_size column even
++        # after A has its answer. Stopping B here would tell B whether A's
++        # query matched and at which (probe, column).
++        scanned = checked + sum(1 for _ in stream)
+     finally:
+         stream.close()
+     communication["total_bytes"] = sum(
+@@ -675,4 +720,5 @@
+         probed_clusters=probed_clusters,
+         first_positive_cluster=None if first_probe is None else probed_clusters[first_probe],
+         communication=communication,
++        scanned_columns=scanned,
+     )
+diff -ruN -x __pycache__ a/core_ckks/party_a/online_querier.py core_ckks/party_a/online_querier.py
+--- a/core_ckks/party_a/online_querier.py	2026-12-08 12:38:49.999138100 -0700
++++ b/core_ckks/party_a/online_querier.py	2026-12-08 14:03:47.311385606 -0700
+@@ -247,7 +247,10 @@
+     probe_count: int = 1,
+     original_batch_size: int | None = None,
+ ) -> tuple[TiledMatchResult, TiledMatchDebug]:
+-    """Decrypt tile by tile and aggregate one or more independent probes per original query."""
++    """Decrypt tile by tile and aggregate one or more independent probes per original query.
++
++    ``early_stop`` is A-local: the caller must still drain B's tile stream.
++    """
+     if isinstance(logical_width, bool) or not isinstance(logical_width, int):
+         raise ValueError("logical_width must be an int")
+     if logical_width <= 0:
+@@ -366,7 +369,13 @@
+     early_stop: bool = True,
+     eps: float = DECRYPT_EPS,
+ ) -> tuple[MatchResult, MatchDebug]:
+-    """Step 9: decrypt column scores on Party A to check for an above-threshold match."""
++    """Step 9: decrypt column scores on Party A to check for an above-threshold match.
++
++    ``early_stop`` only skips A's remaining decryptions. It must never stop
++    Party B: B's work and traffic have to follow the full public schedule, or
++    B learns whether and where the query matched (see
++    ``protocol.orchestrator.drain_party_b_stream``).
++    """
+ 
+     checked_columns = 0
+     first_positive_column = None
+@@ -455,7 +464,8 @@
+         encrypted_scores: Stream or list of column score ciphertexts (m slots each).
+         secret_context: Party A secret context.
+         batch_size: Query batch size m.
+-        early_stop: Stop consuming the generator once all queries have matched.
++        early_stop: Stop decrypting once all queries have matched. A-local
++            only; the caller must still drain B's stream (fixed schedule).
+         eps: Upper bound on threshold floating-point error.
+ 
+     Returns:
+diff -ruN -x __pycache__ a/core_ckks/party_b/offline_prep.py core_ckks/party_b/offline_prep.py
+--- a/core_ckks/party_b/offline_prep.py	2026-10-25 08:58:21.837716800 -0700
++++ b/core_ckks/party_b/offline_prep.py	2026-12-08 14:03:07.663385210 -0700
+@@ -17,7 +17,7 @@
+     choose_k,
+ )
+ from minhash.encoder import batch_encode
+-from preprocessing.normalizer import l2_normalize
++from preprocessing.normalizer import fold_standardization, l2_normalize
+ from protocol.types import OfflineArtifacts
+ 
+ 
+@@ -59,6 +59,17 @@
+         normalized_50, cluster_assignments, centroids.shape[0]
+     )
+ 
++    centroid_offsets = np.zeros(centroids.shape[0], dtype=np.float64)
++    if projection_dim is None:
++        # B's scaler statistics are a per-feature summary of B's database and
++        # must stay with B. Fold them into the centroids; A then encrypts its
++        # raw vector and the A-facing transform below is the identity.
++        centroids, centroid_offsets = fold_standardization(
++            centroids, scaler_mean, scaler_scale
++        )
++        scaler_mean = np.zeros_like(scaler_mean)
++        scaler_scale = np.ones_like(scaler_scale)
++
+     return OfflineArtifacts(
+         centroids=centroids,
+         cluster_matrix=cluster_matrix,
+@@ -68,13 +79,19 @@
+         max_size=max_size,
+         projection_dim=projection_dim,
+         projection_seed=projection_seed,
++        centroid_offsets=centroid_offsets,
+     )
+ 
+ 
+ def fit_scaler(
+     normalized_200: np.ndarray,
+ ) -> tuple[StandardScaler, np.ndarray, np.ndarray, np.ndarray]:
+-    """Fit Party B's scaler and expose its parameters for Party A."""
++    """Fit Party B's private scaler.
++
++    The returned ``mean_``/``scale_`` describe B's database feature-by-feature
++    and must not be sent to Party A; ``prepare_party_b_offline`` folds them
++    into the centroids via ``fold_standardization``.
++    """
+     matrix = np.asarray(normalized_200, dtype=np.float64)
+     if matrix.ndim != 2 or matrix.shape[1] != NUM_PERMUTATIONS_CLUSTER:
+         raise ValueError(
+@@ -134,6 +151,8 @@
+     projection_dim = -1 if artifacts.projection_dim is None else artifacts.projection_dim
+     np.save(output_dir / "projection_dim.npy", np.array([projection_dim]))
+     np.save(output_dir / "projection_seed.npy", np.array([artifacts.projection_seed]))
++    if artifacts.centroid_offsets is not None:
++        np.save(output_dir / "centroid_offsets.npy", artifacts.centroid_offsets)
+ 
+ 
+ def load_offline_artifacts(save_dir: str | pathlib.Path) -> OfflineArtifacts:
+@@ -143,6 +162,10 @@
+     seed_path = input_dir / "projection_seed.npy"
+     stored_dim = int(np.load(projection_path)[0]) if projection_path.exists() else -1
+     projection_seed = int(np.load(seed_path)[0]) if seed_path.exists() else 42
++    # Artifacts saved before scaler folding have no offsets; their centroids
++    # are unfolded and their scaler is the real one, which stays consistent.
++    offsets_path = input_dir / "centroid_offsets.npy"
++    centroid_offsets = np.load(offsets_path) if offsets_path.exists() else None
+     return OfflineArtifacts(
+         centroids=np.load(input_dir / "centroids.npy"),
+         cluster_matrix=np.load(input_dir / "cluster_matrix.npy"),
+@@ -152,4 +175,5 @@
+         max_size=int(np.load(input_dir / "max_size.npy")[0]),
+         projection_dim=stored_dim if stored_dim > 0 else None,
+         projection_seed=projection_seed,
++        centroid_offsets=centroid_offsets,
+     )
+diff -ruN -x __pycache__ a/core_ckks/party_b/online_responder.py core_ckks/party_b/online_responder.py
+--- a/core_ckks/party_b/online_responder.py	2026-12-08 12:38:50.079049000 -0700
++++ b/core_ckks/party_b/online_responder.py	2026-12-08 14:03:24.991387695 -0700
+@@ -73,12 +73,30 @@
+     return _RNG.uniform(RANDOM_MASK_MIN, RANDOM_MASK_MAX)
+ 
+ 
++def _validate_offsets(offsets, k: int) -> np.ndarray | None:
++    """Check B's per-centroid Round-1 offsets (from scaler folding)."""
++    if offsets is None:
++        return None
++    arr = np.asarray(offsets, dtype=np.float64)
++    if arr.shape != (k,):
++        raise ValueError(f"centroid offsets must have shape ({k},), got {arr.shape}")
++    if not np.all(np.isfinite(arr)):
++        raise ValueError("centroid offsets contain NaN or Inf")
++    return arr
++
++
+ def compare_to_centroids(
+     first_round_request: FirstRoundRequest,
+     centroids: np.ndarray,
+     serialize_output: bool = False,
++    *,
++    offsets: np.ndarray | None = None,
+ ) -> list[EncryptedScalar]:
+-    """Step 3: compute encrypted query-to-centroid scores on Party B."""
++    """Step 3: compute encrypted query-to-centroid scores on Party B.
++
++    ``offsets`` are the per-centroid constants from scaler folding; pass
++    ``artifacts.centroid_offsets`` whenever the centroids are folded.
++    """
+     matrix = np.asarray(centroids, dtype=np.float64)
+     if matrix.ndim != 2:
+         raise ValueError(f"centroids must be 2-D, got shape {matrix.shape}")
+@@ -95,6 +113,11 @@
+             f"centroid feature count {feature_count}"
+         )
+     encrypted_scores = [dot_ct_pt(encrypted_query_200, centroid) for centroid in matrix]
++    offs = _validate_offsets(offsets, matrix.shape[0])
++    if offs is not None:
++        encrypted_scores = [
++            add_plain(score, float(o)) for score, o in zip(encrypted_scores, offs)
++        ]
+     if serialize_output:
+         return [score.serialize() for score in encrypted_scores]
+     return encrypted_scores
+@@ -151,6 +174,8 @@
+     request: BatchFirstRoundRequest,
+     centroids: np.ndarray,
+     serialize_output: bool = False,
++    *,
++    offsets: np.ndarray | None = None,
+ ) -> list[EncryptedScalar]:
+     """Step 3 (Batch): compute encrypted query-batch-to-centroid scores on Party B.
+     Args:
+@@ -180,6 +205,12 @@
+         batch_size=batch_size,
+     )
+     score_ciphertexts = batch_dot_ct_pt(enc_query_200, matrix)
++    offs = _validate_offsets(offsets, k)
++    if offs is not None:
++        score_ciphertexts = [
++            score + [float(o)] * batch_size
++            for score, o in zip(score_ciphertexts, offs)
++        ]
+     if serialize_output:
+         return serialize_feature_batch(score_ciphertexts)
+     return score_ciphertexts
+@@ -291,6 +322,7 @@
+     centroids: np.ndarray,
+     *,
+     serialize_output: bool = False,
++    offsets: np.ndarray | None = None,
+ ) -> list[EncryptedScalar]:
+     """V2 Step 3: evaluate multiple centroid tiles simultaneously via 2-D tiling.
+     Returns ceil(k / T) ciphertexts, each holding m * T score slots.
+@@ -316,6 +348,7 @@
+         feature_count=feature_count,
+         layout=layout,
+     )
++    offs = _validate_offsets(offsets, k)
+     score_tiles = []
+     for _, start, valid_width in iter_tile_slices(k, layout):
+         tile = pack_centroid_tile(matrix, layout, start, valid_width)
+@@ -324,6 +357,10 @@
+             acc = acc + (
+                 enc_query_200[f] * expand_plain_tile(tile[:, f], layout).tolist()
+             )
++        if offs is not None:
++            offset_tile = np.zeros(layout.tile_width, dtype=np.float64)
++            offset_tile[:valid_width] = offs[start : start + valid_width]
++            acc = acc + expand_plain_tile(offset_tile, layout).tolist()
+         if serialize_output:
+             score_tiles.append(acc.serialize())
+         else:
+diff -ruN -x __pycache__ a/core_ckks/preprocessing/normalizer.py core_ckks/preprocessing/normalizer.py
+--- a/core_ckks/preprocessing/normalizer.py	2026-06-02 05:12:46.787620000 -0700
++++ b/core_ckks/preprocessing/normalizer.py	2026-12-08 14:02:51.671385249 -0700
+@@ -10,3 +10,40 @@
+     if matrix.ndim == 1:
+         return normalize(matrix.reshape(1, -1), norm="l2")[0]
+     return normalize(matrix, norm="l2")
++
++
++def fold_standardization(
++    centroids: np.ndarray, mean: np.ndarray, scale: np.ndarray
++) -> tuple[np.ndarray, np.ndarray]:
++    """Fold Party B's StandardScaler into its centroids so A never needs it.
++
++    Round 1 scores a query against centroids fitted in B's standardized space:
++
++        <(q - mean) / scale, c_j> = <q, c_j / scale> - <mean, c_j / scale>
++
++    so B can keep ``mean``/``scale`` private and instead evaluate
++    ``<Enc(q), folded_j> + offset_j`` on A's *raw* query.  The scores (and the
++    cluster ranking) are identical to the standardized ones; only B's
++    plaintext operands change.
++
++    Returns:
++        ``(folded_centroids, offsets)`` with ``folded = centroids / scale`` and
++        ``offsets_j = -<mean, folded_j>``.
++    """
++    matrix = np.asarray(centroids, dtype=np.float64)
++    mean = np.asarray(mean, dtype=np.float64)
++    scale = np.asarray(scale, dtype=np.float64)
++    if matrix.ndim != 2:
++        raise ValueError(f"centroids must be 2-D, got shape {matrix.shape}")
++    if mean.shape != (matrix.shape[1],) or scale.shape != (matrix.shape[1],):
++        raise ValueError(
++            f"scaler shape mismatch: centroids {matrix.shape}, "
++            f"mean {mean.shape}, scale {scale.shape}"
++        )
++    if not (np.isfinite(matrix).all() and np.isfinite(mean).all() and np.isfinite(scale).all()):
++        raise ValueError("centroids/scaler contain NaN or Inf")
++    if np.any(scale <= 0):
++        raise ValueError("scale must be strictly positive")
++    folded = matrix / scale[None, :]
++    offsets = -(folded @ mean)
++    return folded, offsets
+diff -ruN -x __pycache__ a/core_ckks/protocol/orchestrator.py core_ckks/protocol/orchestrator.py
+--- a/core_ckks/protocol/orchestrator.py	2026-10-25 08:58:21.838721800 -0700
++++ b/core_ckks/protocol/orchestrator.py	2026-12-08 14:03:36.467387785 -0700
+@@ -35,6 +35,21 @@
+ )
+ 
+ 
++def drain_party_b_stream(stream) -> int:
++    """Finish B's Round-2 schedule after A stops reading; return items drained.
++
++    B's Round-2 responders are lazy generators. If A's early stop also stopped
++    B, B would observe *when* A stopped: whether A's query matched, and at which
++    probe/column. That is A's output, so B always runs the full public schedule
++    (every padded column of every probe). A's early stop only saves A's own
++    decryptions.
++    """
++    drained = 0
++    for _ in stream:
++        drained += 1
++    return drained
++
++
+ @dataclass
+ class ProtocolRun:
+     """Debug-friendly end-to-end result for tests and local experiments."""
+@@ -85,6 +100,7 @@
+     encrypted_sim_scores = compare_to_centroids(
+         first_round_request,
+         artifacts.centroids,
++        offsets=artifacts.centroid_offsets,
+     )
+     second_round_request, cluster_debug = choose_cluster_and_build_request(
+         encrypted_sim_scores,
+@@ -102,6 +118,7 @@
+         party_a_state.secret_context,
+         early_stop=early_stop,
+     )
++    drain_party_b_stream(encrypted_scores)
+     return ProtocolRun(
+         match_result=match_result,
+         artifacts=artifacts,
+@@ -148,6 +165,7 @@
+         first_round_for_b,
+         artifacts.centroids,
+         serialize_output=serialize_communication,
++        offsets=artifacts.centroid_offsets,
+     )
+     second_round_request, tiled_cluster_debug = choose_clusters_and_build_tiled_request(
+         encrypted_sim_scores,
+@@ -177,6 +195,7 @@
+         probe_count=tiled_cluster_debug.probe_count,
+         original_batch_size=len(query_names),
+     )
++    drain_party_b_stream(encrypted_scores)
+     return BatchProtocolRun(
+         batch_match_result=BatchMatchResult(catches=tiled_match_result.catches),
+         artifacts=artifacts,
+diff -ruN -x __pycache__ a/core_ckks/protocol/types.py core_ckks/protocol/types.py
+--- a/core_ckks/protocol/types.py	2026-12-08 12:38:50.119833200 -0700
++++ b/core_ckks/protocol/types.py	2026-12-08 14:03:07.663385210 -0700
+@@ -41,12 +41,16 @@
+ 
+     centroids: np.ndarray
+     cluster_matrix: np.ndarray
++    # A-facing query transform. Identity once B has folded its private scaler
++    # into ``centroids``/``centroid_offsets``; never put B's real statistics here.
+     scaler_mean: np.ndarray
+     scaler_scale: np.ndarray
+     cluster_assignments: np.ndarray
+     max_size: int
+     projection_dim: int | None = None
+     projection_seed: int = 42
++    # Per-centroid plaintext offsets B adds in Round 1 (None = all zero).
++    centroid_offsets: np.ndarray | None = None
+ 
+ 
+ @dataclass
+diff -ruN -x __pycache__ a/core_ckks/tests/test_leakage_fixes.py core_ckks/tests/test_leakage_fixes.py
+--- a/core_ckks/tests/test_leakage_fixes.py	1969-12-31 17:00:00.000000000 -0700
++++ b/core_ckks/tests/test_leakage_fixes.py	2026-12-08 14:08:05.191370024 -0700
+@@ -0,0 +1,254 @@
++"""Regression tests for two engineering leaks found in the leakage review.
++
++1. Scaler exposure: Party B used to hand its StandardScaler ``mean_``/``scale_``
++   (per-feature statistics of B's database) to Party A. B now folds them into
++   its centroids; A sees an identity transform, and Round-1 scores and cluster
++   rankings must be unchanged.
++2. Early stop: B's Round-2 responders are lazy generators, and the drivers used
++   to stop pulling them as soon as A found a hit, so B's work revealed whether
++   (and where) A's query matched. B must now run the full public schedule.
++
++Run with ``python core_ckks/tests/test_leakage_fixes.py`` (pytest also works).
++"""
++
++from __future__ import annotations
++
++import sys
++import time
++from pathlib import Path
++
++import numpy as np
++from sklearn.preprocessing import StandardScaler
++
++CORE = Path(__file__).resolve().parents[1]
++if str(CORE) not in sys.path:
++    sys.path.insert(0, str(CORE))
++
++from ckks.batching import decrypt_score_batch  # noqa: E402
++from clustering.kmeans_cosine import run_cosine_kmeans  # noqa: E402
++from config.params import (  # noqa: E402
++    KMEANS_ITERATIONS,
++    NUM_PERMUTATIONS_CLUSTER,
++    choose_k,
++)
++from minhash.encoder import batch_encode  # noqa: E402
++from multi_attribute import batched_protocol  # noqa: E402
++from multi_attribute import protocol as multi  # noqa: E402
++from multi_attribute.encoder import encode_record_vectors  # noqa: E402
++from multi_attribute.model import AttributeRecord  # noqa: E402
++from multi_attribute.schema import resolve_schema  # noqa: E402
++from party_a.local_prep import (  # noqa: E402
++    prepare_encrypted_query,
++    prepare_encrypted_query_batch,
++)
++from party_a.online_querier import decrypt_sim_scores  # noqa: E402
++from party_b.offline_prep import fit_scaler, prepare_party_b_offline  # noqa: E402
++from party_b.online_responder import (  # noqa: E402
++    compare_batch_to_centroids,
++    compare_to_centroids,
++)
++from preprocessing.normalizer import fold_standardization, l2_normalize  # noqa: E402
++from protocol import orchestrator  # noqa: E402
++
++ROUND1_TOL = 1e-4  # CKKS noise on Round-1 scores is ~1e-6; folded operands are larger
++
++FIRST = ["Wei", "Li", "Ahmed", "Maria", "John", "Olga", "Nguyen", "Priya", "Carlos", "Fatima"]
++LAST = ["Zhang", "Chan", "Hassan", "Garcia", "Smith", "Ivanova", "Tran", "Sharma", "Lopez", "Khan"]
++NAMES = [f"{f} {l}" for f in FIRST for l in LAST][:64]
++
++SMALL_SCHEMA = {
++    "similarity_threshold": 0.8,
++    "name_attribute": "name",
++    "standardize_cluster": True,
++    "attributes": [
++        {"name": "name", "kind": "fuzzy_text", "weight": 0.5, "cluster_dim": 200, "match_dim": 50},
++        {"name": "dob", "kind": "date", "weight": 0.25, "blocks": 2, "buckets_per_block": 64,
++         "seed": 11, "on_invalid": "missing"},
++        {"name": "phone", "kind": "exact", "weight": 0.25, "blocks": 2, "buckets_per_block": 64,
++         "seed": 12, "normalize": "digits"},
++    ],
++}
++
++
++def _records() -> list[AttributeRecord]:
++    rng = np.random.default_rng(5)
++    out = []
++    for i, name in enumerate(NAMES):
++        dob = f"{rng.integers(1950, 2000)}-{rng.integers(1, 13):02d}-{rng.integers(1, 29):02d}"
++        out.append(AttributeRecord({"name": name, "dob": dob, "phone": f"+44{7000000 + i}"}, f"r{i}"))
++    return out
++
++
++class _Spy:
++    """Wrap a B-side generator factory and record whether B finished its schedule."""
++
++    def __init__(self, factory):
++        self.factory = factory
++        self.yielded = 0
++        self.finished = False
++
++    def __call__(self, *args, **kwargs):
++        def gen():
++            for item in self.factory(*args, **kwargs):
++                self.yielded += 1
++                yield item
++            self.finished = True
++
++        return gen()
++
++
++# --------------------------------------------------------------------------- 1. scaler
++
++
++def test_fold_standardization_is_exact():
++    rng = np.random.default_rng(0)
++    X = rng.random((300, 40))
++    mean, scale = X.mean(0), X.std(0) + 0.01
++    C = rng.standard_normal((9, 40))
++    folded, offsets = fold_standardization(C, mean, scale)
++    q = rng.random((25, 40))
++    np.testing.assert_allclose(q @ folded.T + offsets, ((q - mean) / scale) @ C.T, atol=1e-10)
++
++
++def _single_reference():
++    sig = l2_normalize(batch_encode(NAMES, NUM_PERMUTATIONS_CLUSTER))
++    _, std, mean, scale = fit_scaler(sig)
++    C, _ = run_cosine_kmeans(std, k=choose_k(len(NAMES)), iterations=KMEANS_ITERATIONS, random_state=42)
++    return C, mean, scale
++
++
++def test_single_attribute_round1_hides_scaler_and_keeps_scores():
++    art = prepare_party_b_offline(NAMES)
++    C_ref, mean, scale = _single_reference()
++    # A-facing transform carries nothing about B's data.
++    assert np.all(art.scaler_mean == 0) and np.all(art.scaler_scale == 1)
++    np.testing.assert_allclose(art.centroids, C_ref / scale, atol=1e-12)
++
++    for name in ["Wei Zhang", "Maria Garcia", "Totally Unknown"]:
++        req, state = prepare_encrypted_query(name, art.scaler_mean, art.scaler_scale)
++        enc = compare_to_centroids(req, art.centroids, offsets=art.centroid_offsets)
++        got = decrypt_sim_scores(enc, state.secret_context)
++        q = l2_normalize(batch_encode([name], NUM_PERMUTATIONS_CLUSTER))[0]
++        want = ((q - mean) / scale) @ C_ref.T
++        assert np.max(np.abs(got - want)) < ROUND1_TOL, np.max(np.abs(got - want))
++        assert int(np.argmax(got)) == int(np.argmax(want))
++
++
++def test_single_attribute_batch_round1_offsets():
++    art = prepare_party_b_offline(NAMES)
++    C_ref, mean, scale = _single_reference()
++    queries = ["Wei Zhang", "Olga Smith", "Unknown Person"]
++    req, state = prepare_encrypted_query_batch(queries, art.scaler_mean, art.scaler_scale)
++    enc = compare_batch_to_centroids(req, art.centroids, offsets=art.centroid_offsets)
++    got = decrypt_score_batch(enc, state.secret_context, output_count=len(C_ref), batch_size=len(queries))
++    q = l2_normalize(batch_encode(queries, NUM_PERMUTATIONS_CLUSTER))
++    want = ((q - mean) / scale) @ C_ref.T
++    assert np.max(np.abs(got - want)) < ROUND1_TOL, np.max(np.abs(got - want))
++
++
++def _multi_reference(schema, records):
++    X, _ = encode_record_vectors(records, schema)
++    scaler = StandardScaler().fit(X)
++    C, _ = run_cosine_kmeans(scaler.transform(X), k=choose_k(len(records)),
++                             iterations=KMEANS_ITERATIONS, random_state=42)
++    return C, scaler.mean_, scaler.scale_
++
++
++def test_multi_attribute_round1_hides_scaler_and_keeps_scores():
++    schema = resolve_schema(SMALL_SCHEMA)
++    records = _records()
++    art = multi.prepare_party_b_multi_offline(records, cfg=schema)
++    C_ref, mean, scale = _multi_reference(schema, records)
++    assert np.all(art.scaler_mean == 0) and np.all(art.scaler_scale == 1)
++
++    session = multi.create_multi_client_session()
++    public = multi.accept_multi_public_session(session.public_context_bytes)
++    probe_queries = [records[3], records[40], AttributeRecord({"name": "Nobody Here", "dob": "1999-09-09"})]
++    for query in probe_queries:
++        req, state = multi.prepare_party_a_multi_query(query, art, cfg=schema, session=session)
++        enc = multi.compare_multi_to_centroids(
++            req, art.centroids, public_session=public, offsets=art.centroid_offsets
++        )
++        got = multi._decrypt_centroid_scores(enc, state)
++        x, _ = encode_record_vectors([query], schema)
++        want = ((x[0] - mean) / scale) @ C_ref.T
++        assert np.max(np.abs(got - want)) < ROUND1_TOL, np.max(np.abs(got - want))
++        assert list(np.argsort(got)[::-1][:3]) == list(np.argsort(want)[::-1][:3])
++
++
++# --------------------------------------------------------------------------- 2. early stop
++
++
++def test_multi_attribute_b_schedule_is_independent_of_match():
++    schema = resolve_schema(SMALL_SCHEMA)
++    records = _records()
++    art = multi.prepare_party_b_multi_offline(records, cfg=schema)
++    probes = 2
++    hit = multi.run_multi_attribute_protocol(records, records[3], cfg=schema, artifacts=art,
++                                             probes=probes, early_stop=True)
++    miss = multi.run_multi_attribute_protocol(
++        records, AttributeRecord({"name": "Nobody Here", "dob": "1901-01-01"}),
++        cfg=schema, artifacts=art, probes=probes, early_stop=True,
++    )
++    assert hit.catch and not miss.catch
++    assert hit.scanned_columns == miss.scanned_columns == probes * art.max_size
++    assert hit.checked_columns <= hit.scanned_columns
++    # Ciphertext sizes are fixed per level; compressed serialization may differ
++    # by a few bytes, so compare B's traffic with a tight relative tolerance.
++    d_hit, d_miss = hit.communication["down2_bytes"], miss.communication["down2_bytes"]
++    assert abs(d_hit - d_miss) <= 0.01 * d_miss, (d_hit, d_miss)
++
++
++def test_multi_attribute_batched_backend_uses_offsets():
++    schema = resolve_schema(SMALL_SCHEMA)
++    records = _records()
++    art = multi.prepare_party_b_multi_offline(records, cfg=schema)
++    queries = [records[3], records[40]]
++    batch = batched_protocol.run_multi_attribute_batch(queries, artifacts=art, cfg=schema, probes=2)
++    for query, run in zip(queries, batch.runs):
++        serial = multi.run_multi_attribute_protocol(records, query, cfg=schema, artifacts=art, probes=2)
++        assert run.probed_clusters == serial.probed_clusters
++        assert run.catch == serial.catch
++
++
++def test_single_query_orchestrator_drains_b_stream():
++    spy = _Spy(orchestrator.column_wise_matching)
++    original = orchestrator.column_wise_matching
++    orchestrator.column_wise_matching = spy
++    try:
++        run = orchestrator.run_single_query_protocol(NAMES, NAMES[0], early_stop=True)
++    finally:
++        orchestrator.column_wise_matching = original
++    assert run.match_result.catch
++    assert spy.finished and spy.yielded == run.artifacts.max_size
++
++
++def test_tiled_orchestrator_drains_b_stream_and_ranks_like_reference():
++    spy = _Spy(orchestrator.tiled_batch_matching)
++    original = orchestrator.tiled_batch_matching
++    orchestrator.tiled_batch_matching = spy
++    queries = ["Wei Zhang", "Fatima Khan", "Unknown Person"]
++    try:
++        run = orchestrator.run_batch_query_protocol(NAMES, queries, early_stop=True)
++    finally:
++        orchestrator.tiled_batch_matching = original
++    assert spy.finished
++    C_ref, mean, scale = _single_reference()
++    q = l2_normalize(batch_encode(queries, NUM_PERMUTATIONS_CLUSTER))
++    want = np.argmax(((q - mean) / scale) @ C_ref.T, axis=1)
++    got = np.asarray(run.batch_cluster_debug.selected_clusters).reshape(len(queries), -1)[:, 0]
++    assert list(got) == list(want), (got, want)
++
++
++if __name__ == "__main__":
++    failures = 0
++    for name, fn in list(globals().items()):
++        if name.startswith("test_") and callable(fn):
++            t0 = time.perf_counter()
++            try:
++                fn()
++                print(f"PASS {name} ({time.perf_counter() - t0:.1f}s)", flush=True)
++            except Exception as exc:  # noqa: BLE001
++                failures += 1
++                print(f"FAIL {name}: {type(exc).__name__}: {exc}", flush=True)
++    sys.exit(1 if failures else 0)
+diff -ruN -x __pycache__ a/branches/ckks_fusion/evaluation/leakage_audit.py branches/ckks_fusion/evaluation/leakage_audit.py
+--- a/branches/ckks_fusion/evaluation/leakage_audit.py	2026-12-08 12:37:51.124609100 -0700
++++ b/branches/ckks_fusion/evaluation/leakage_audit.py	2026-12-08 14:04:43.135383725 -0700
+@@ -45,6 +45,21 @@
+         "code_audit: check_tiled_score_batch decrypts all tiles"),
+     Row("Final output", "catch: bool (API layer)", "catch: bool", "catch: bool", "Unimplemented",
+         "code_audit: MatchResult in protocol/types.py"),
++    # --- Key-holder (Party A) view. Earlier rows only covered B's view; A holds the
++    # secret key, so everything B returns is plaintext to A.
++    Row("Round-1 centroid scores", "Visible to A: all k scores, unmasked", "Not audited", "Not audited",
++        "Not audited",
++        "measured: branches/leakage_feasibility (multi-attribute membership AUC ~0.99 after >=3000 ordinary queries)"),
++    Row("B scaler mean/scale", "Not sent (folded into B's centroids)", "Not audited", "Not audited",
++        "Not audited",
++        "code_audit: preprocessing/normalizer.py::fold_standardization; previously sent to A"),
++    Row("Round-2 masked scores", "Visible to A: r*(cos-tau), r in [1,10], per column", "Not audited",
++        "Not audited", "Not audited",
++        "code_audit: magnitude within 10x and column position of each hit are visible to A"),
++    # --- B's view of A's output.
++    Row("Early-stop position", "Hidden: B runs probes x max_size columns", "Not audited", "Not audited",
++        "Not audited",
++        "code_audit: orchestrator.drain_party_b_stream / run_multi_attribute_protocol; previously B stopped with A"),
+ ]
+ 
+ 

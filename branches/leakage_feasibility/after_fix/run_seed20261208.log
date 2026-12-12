@@ -1,0 +1,27 @@
+[14:20:02] [name_only] building Party B index with the FIXED project code
+[14:20:21] [name_only] spot-check: {'queries': 10, 'max_abs_err': 6.341595264913735e-06, 'rms_err': 5.030581738553515e-06}
+[14:20:22] [name_only] passive m=50: {"name_shadow_calibrated": [0.539, 0.021]}
+[14:20:22] [name_only] passive m=100: {"name_shadow_calibrated": [0.575, 0.026]}
+[14:20:22] [name_only] passive m=200: {"name_shadow_calibrated": [0.604, 0.026]}
+[14:20:22] [name_only] passive m=500: {"name_shadow_calibrated": [0.605, 0.029]}
+[14:20:22] [name_only] passive m=1000: {"name_shadow_calibrated": [0.605, 0.029]}
+[14:20:22] [name_only] passive m=4000: {"name_shadow_calibrated": [0.605, 0.029]}
+[14:20:22] [name_only] active: {"name_shadow_calibrated": [0.605, 0.029]}
+[14:20:22] [multi] building Party B index with the FIXED project code
+[14:21:06] [multi] spot-check: {'queries': 10, 'max_abs_err': 4.2184286144220096e-06, 'rms_err': 1.6423676156602462e-06}
+branches/leakage_feasibility/run_after_fix.py:176: RuntimeWarning: All-NaN slice encountered
+  everywhere = np.nanmedian(f, axis=0) > 0.5 / max_size
+[14:21:09] [multi] passive m=1000: {"name_shadow_calibrated": [0.601, 0.028], "naive_tuple_routed": [0.757, 0.08], "prior_tuple_routed": [0.728, 0.011], "prior_tuple_scan_all_clusters": [0.581, 0.008], "prior_dob_phone_scan_all_clusters": [0.549, 0.003]}
+branches/leakage_feasibility/run_after_fix.py:176: RuntimeWarning: All-NaN slice encountered
+  everywhere = np.nanmedian(f, axis=0) > 0.5 / max_size
+[14:21:11] [multi] passive m=2000: {"name_shadow_calibrated": [0.724, 0.072], "naive_tuple_routed": [0.933, 0.383], "prior_tuple_routed": [0.876, 0.489], "prior_tuple_scan_all_clusters": [0.794, 0.068], "prior_dob_phone_scan_all_clusters": [0.806, 0.054]}
+branches/leakage_feasibility/run_after_fix.py:176: RuntimeWarning: All-NaN slice encountered
+  everywhere = np.nanmedian(f, axis=0) > 0.5 / max_size
+[14:21:14] [multi] passive m=3000: {"name_shadow_calibrated": [0.784, 0.1], "naive_tuple_routed": [0.927, 0.105], "prior_tuple_routed": [0.983, 0.926], "prior_tuple_scan_all_clusters": [0.968, 0.355], "prior_dob_phone_scan_all_clusters": [0.962, 0.308]}
+branches/leakage_feasibility/run_after_fix.py:176: RuntimeWarning: All-NaN slice encountered
+  everywhere = np.nanmedian(f, axis=0) > 0.5 / max_size
+[14:21:18] [multi] passive m=4000: {"name_shadow_calibrated": [0.784, 0.1], "naive_tuple_routed": [0.928, 0.088], "prior_tuple_routed": [0.984, 0.931], "prior_tuple_scan_all_clusters": [0.969, 0.358], "prior_dob_phone_scan_all_clusters": [0.964, 0.329]}
+[14:21:23] [multi] passive m=8000: {"name_shadow_calibrated": [0.785, 0.101], "naive_tuple_routed": [0.929, 0.1], "prior_tuple_routed": [0.984, 0.932], "prior_tuple_scan_all_clusters": [0.97, 0.388], "prior_dob_phone_scan_all_clusters": [0.965, 0.352]}
+[14:21:29] [multi] passive m=16000: {"name_shadow_calibrated": [0.785, 0.101], "naive_tuple_routed": [0.93, 0.108], "prior_tuple_routed": [0.984, 0.932], "prior_tuple_scan_all_clusters": [0.97, 0.388], "prior_dob_phone_scan_all_clusters": [0.965, 0.352]}
+[14:21:29] [multi] active: {"name_shadow_calibrated": [0.785, 0.101], "naive_tuple_routed": [0.954, 0.043], "prior_tuple_routed": [0.986, 0.969], "prior_tuple_scan_all_clusters": [0.986, 0.535], "prior_dob_phone_scan_all_clusters": [0.965, 0.352]}
+[14:21:29] wrote after_fix/results_seed20261208.json
