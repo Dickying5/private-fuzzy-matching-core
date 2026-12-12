@@ -45,7 +45,7 @@ from ckks.keys import encrypt
 from ckks.tiling import make_slot_tile_layout
 from config.params import MULTI_ATTRIBUTE_DECRYPT_EPS, RANDOM_MASK_MAX, RANDOM_MASK_MIN
 from hardening.guard import GuardError, QueryGuard
-from hardening.masking import check_masks, pad_unit_norm, sample_rank_mask
+from hardening.masking import RankMask, check_masks, pad_unit_norm, sample_rank_mask
 
 from . import batched_protocol as batched
 from . import protocol as serial
@@ -252,11 +252,34 @@ def run_hardened_multi_attribute_protocol(query: Any, *, artifacts: serial.Multi
 
 # -------------------------------------------------------------------- batched
 
+def _lane_masks(k: int, lanes: int, shuffle_groups: int | None) -> list[RankMask]:
+    if shuffle_groups is None:
+        return [sample_rank_mask(k) for _ in range(lanes)]
+    if isinstance(shuffle_groups, bool) or not isinstance(shuffle_groups, int) or shuffle_groups <= 0:
+        raise ValueError("shuffle_groups must be a positive int or None")
+    groups = min(shuffle_groups, lanes)
+    shared = [sample_rank_mask(k).perm for _ in range(groups)]
+    out = []
+    for lane in range(lanes):
+        own = sample_rank_mask(k)                     # fresh affine map per lane
+        out.append(RankMask(shared[lane * groups // lanes], own.scale, own.shift))
+    return out
+
+
 def hardened_compare_batch_centroids(request: batched.FeatureStream, centroids: np.ndarray,
                                      session: serial.MultiPublicSession, *, guard: QueryGuard,
                                      principal: str, probes: int,
+                                     shuffle_groups: int | None = None,
                                      progress: Callable | None = None) -> tuple[list[bytes], str]:
-    """B: rank-only Round 1 for a batch, one permutation + affine map per lane."""
+    """B: rank-only Round 1 for a batch.
+
+    Every lane gets its own affine map. ``shuffle_groups`` is B's policy, not
+    the querier's choice: ``None`` (default) gives every lane its own
+    permutation; ``G`` splits the lanes into G contiguous groups that share one
+    permutation per group. Fewer groups let Round 2 skip more empty database
+    blocks (faster) but let a querier line up the answers of lanes in the same
+    group; see docs/QUERIER_HARDENING.md section 3.4.
+    """
 
     matrix = np.asarray(centroids, dtype=np.float64)
     if matrix.ndim != 2 or not matrix.size or not np.isfinite(matrix).all():
@@ -267,7 +290,7 @@ def hardened_compare_batch_centroids(request: batched.FeatureStream, centroids: 
     if request.feature_count != d:
         raise ValueError("feature count mismatch")
     serial._request_context(session, request.context_id)
-    masks = [sample_rank_mask(k) for _ in range(m)]
+    masks = _lane_masks(k, m, shuffle_groups)
     ticket = guard.admit_round1(principal, request.context_id, m, secret=tuple(masks),
                                 max_probes=probes)
     perms = np.stack([mask.perm for mask in masks])           # (m, k)
@@ -347,15 +370,17 @@ def hardened_match_batch(request: batched.FeatureStream, selectors: batched.Feat
             start = tile * width
             valid = min(width, max_size - start)
             column_block = matrix[:, start:start + valid, f]          # (k, valid)
-            if not np.any(column_block):
+            nonzero = column_block.any(axis=1)                         # per cluster
+            if not nonzero.any():
                 continue          # public database sparsity only
-            plain = np.zeros((k, rows, width))
-            plain[:, :, :valid] = np.transpose(column_block[perms], (1, 0, 2)) * masks[tile][None, :, :valid]
+            # Position j is needed iff some lane's cluster at j has data here.
+            # Fewer shuffle groups -> fewer distinct clusters per position.
+            needed = np.flatnonzero(nonzero[perms].any(axis=0))
             candidate = None
-            for position in range(k):
-                if not plain[position].any():
-                    continue
-                term = sels[position] * plain[position].reshape(-1).tolist()
+            plain = np.zeros((rows, width))
+            for position in needed:
+                plain[:, :valid] = column_block[perms[:, position]] * masks[tile][:, :valid]
+                term = sels[position] * plain.reshape(-1).tolist()
                 candidate = term if candidate is None else candidate + term
             if candidate is None:
                 continue
@@ -381,6 +406,7 @@ def run_hardened_multi_attribute_batch(queries, *, artifacts: serial.MultiOfflin
                                        eps: float = MULTI_ATTRIBUTE_DECRYPT_EPS,
                                        session: serial.MultiClientSession | None = None,
                                        public_session: serial.MultiPublicSession | None = None,
+                                       shuffle_groups: int | None = None,
                                        progress: Callable | None = None):
     start = perf_counter()
     schema = resolve_schema(cfg)
@@ -414,7 +440,7 @@ def run_hardened_multi_attribute_batch(queries, *, artifacts: serial.MultiOfflin
                                   stream(standardized, first_layout, "up1_bytes"))
     response, ticket_id = hardened_compare_batch_centroids(
         first, artifacts.centroids, public_session, guard=guard, principal=principal,
-        probes=p, progress=progress)
+        probes=p, shuffle_groups=shuffle_groups, progress=progress)
     communication["down1_bytes"] = sum(map(len, response))
     first_done = perf_counter()
     masked = batched._decrypt_tiles(response, session.secret_context, first_layout, k)

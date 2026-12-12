@@ -91,10 +91,8 @@ sparse cluster skipping is replaced by a dense loop over positions:
 Wire size is unchanged within 0.2% (one extra slack feature). These are
 synthetic names on a cloud VM; they show relative cost only. The slowdown
 grows roughly with k (2.0x at k = 31, 3.7x at k = 63), so at the 10K-record
-scale (k ≈ 100 to 140) expect several times the legacy Round 2 time. Options
-if that is too slow: share one permutation across a batch (free, but positions
-then line up across the lanes of one batch, which weakens 3.1 against a
-querier that sends crafted probes in one batch), or smaller batches.
+scale (k ≈ 100 to 140) expect several times the legacy Round 2 time. B can
+trade some of this back with shuffle groups (section 3.4).
 
 ### 3.3 Budget, round binding, audit
 
@@ -111,6 +109,67 @@ querier that sends crafted probes in one batch), or smaller batches.
 
 `budget_gate.admit_job` applies the same budget to weighted-PSI jobs (charges
 `nq` from Alice's own header before the role process starts).
+
+### 3.4 Shuffle groups (speed switch, off by default)
+
+`hardened_compare_batch_centroids(..., shuffle_groups=G)` and
+`run_hardened_multi_attribute_batch(..., shuffle_groups=G)` let B split the
+lanes of one batch into `G` contiguous groups. Lanes in a group share one
+permutation; every lane still gets its own affine map. `None` (the default)
+keeps one permutation per lane. The setting is B's policy: the querier cannot
+pick it, and B validates it (positive int or `None`, capped at the lane count).
+
+Why it is faster. Round 2 builds, for each position, the plaintext rows of the
+cluster each lane has at that position, and skips a position where every lane
+points at an empty block (this skip is new in this change and also applies to
+the default). With one permutation per lane almost every position has some
+lane on a non-empty cluster, so little is skipped. With few groups, each
+position maps to at most `G` clusters and the legacy sparsity comes back.
+
+Measured on the synthetic set (4,000 records, k = 63, 20 queries, top-3, same
+machine, `python scripts/bench_querier_hardening.py --records 4000 --queries 20
+--groups 0 10 4 2 1`); legacy batched was 35.0 s in the same run:
+
+| shuffle groups | lanes per group | hardened total | vs legacy | decisions |
+| :--- | :--- | :--- | :--- | :--- |
+| per query (default) | 1 | 108.7 s | 3.1x | identical |
+| 10 | 2 | 94.8 s | 2.7x | identical |
+| 4 | 5 | 63.5 s | 1.8x | identical |
+| 2 | 10 | 45.2 s | 1.3x | identical |
+| 1 | 20 | 34.3 s | 1.0x | identical |
+
+Wire size is the same in every row. The validity binding of 3.2 and the budget
+of 3.3 are unchanged by the switch; only Round 1 leaks more.
+
+What a dishonest querier can line up inside a group. Round 1 has no input
+check, so the querier may send any vectors. In a group of `s` lanes:
+
+1. One lane carries a fixed "anchor" query `q0`. Its masked scores are an
+   increasing affine map of `C q0`, so their order is the same in every batch.
+   Sorting by the anchor turns B's secret permutation of this group into a
+   fixed, known order of the centroids.
+2. Each other lane carries a basis vector `e_t`. Its masked scores, now in the
+   anchor's order, are `a·C[:, t] + b`: coordinate `t` of every centroid, with
+   only that lane's scale and shift unknown.
+
+So each group of `s` lanes reveals `s − 1` centroid coordinates, and the anchor
+links groups and batches to each other. About `d · s / (s − 1)` queries
+(`d` = clustering dimension) give the whole centroid matrix up to a separate
+scale and shift per coordinate, that is, the shape of B's clusters along every
+axis and which centroids are close to which. With `d` in the hundreds, the
+default 1,000-queries-per-day budget is enough to do this in a day for any
+group size of 2 or more. Smaller groups only raise the cost from `d` towards
+`2d` queries.
+
+With one permutation per lane (the default) the anchor cannot be in the same
+lane as the probe, so nothing links two lanes: each lane shows only an
+unordered set of affine scores of one projection (the spread of the centroids
+along that direction, without saying which centroid is which).
+
+Recommendation: keep the default (one permutation per query). Turn groups on
+only for a querier B trusts (an internal batch job), or where the querier's
+lifetime cap (`max_queries_lifetime`) is well below `d · s / (s − 1)`. Groups
+do not help an honest querier's privacy or results, only speed.
 
 ## 4. What needs heavier machinery (not done)
 

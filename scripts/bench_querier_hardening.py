@@ -1,6 +1,7 @@
 """Legacy vs hardened batched CKKS path on a synthetic database.
 
-    python scripts/bench_querier_hardening.py --records 1000 --queries 20 --probes 3
+    python scripts/bench_querier_hardening.py --records 1000 --queries 20 --probes 3 --groups 0 1 4
+    (--groups 0 means one shuffle per query, the default policy)
 
 Synthetic names/DOBs only: the numbers show the RELATIVE cost of hardening on
 this machine, not the RLdata / Fused-10K figures quoted in docs/.
@@ -31,6 +32,8 @@ def main():
     parser.add_argument("--queries", type=int, default=20)
     parser.add_argument("--probes", type=int, default=3)
     parser.add_argument("--seed", type=int, default=11)
+    parser.add_argument("--groups", type=int, nargs="+", default=[0],
+                        help="shuffle groups to measure; 0 = one shuffle per query")
     args = parser.parse_args()
     rng = random.Random(args.seed)
     db = [MatchRecord(f"{rng.choice(FIRST)} {rng.choice(LAST)} {rng.choice(LAST)}",
@@ -44,21 +47,26 @@ def main():
     public = serial.accept_multi_public_session(session.public_context_bytes)
     legacy = batched.run_multi_attribute_batch(queries, artifacts=artifacts, probes=args.probes,
                                                session=session, public_session=public)
-    guard = QueryGuard(BudgetPolicy(max_lanes_per_request=max(args.queries, 1), max_probes=args.probes))
-    hard = hardened.run_hardened_multi_attribute_batch(queries, artifacts=artifacts, guard=guard,
-                                                       principal="bench", probes=args.probes,
-                                                       session=session, public_session=public)
-    same = [a.catch for a in legacy.runs] == [b.catch for b in hard["runs"]]
-    print(json.dumps(dict(
+    result = dict(
         records=args.records, queries=args.queries, probes=args.probes,
         k=int(artifacts.cluster_matrix.shape[0]), max_size=int(artifacts.max_size),
-        match_dim=int(artifacts.cluster_matrix.shape[2]), decisions_identical=same,
+        match_dim=int(artifacts.cluster_matrix.shape[2]),
         legacy_seconds=round(legacy.timings["total_seconds"], 2),
-        hardened_seconds=round(hard["timings"]["total_seconds"], 2),
         legacy_round2_ct_pt=legacy.plan["round2_ct_pt"],
-        hardened_round2_ct_pt_upper_bound=hard["plan"]["round2_ct_pt_upper_bound"],
-        legacy_bytes=legacy.communication["total_bytes"],
-        hardened_bytes=hard["communication"]["total_bytes"]), indent=1))
+        legacy_bytes=legacy.communication["total_bytes"], hardened=[])
+    for groups in args.groups:
+        guard = QueryGuard(BudgetPolicy(max_lanes_per_request=max(args.queries, 1), max_probes=args.probes))
+        hard = hardened.run_hardened_multi_attribute_batch(
+            queries, artifacts=artifacts, guard=guard, principal="bench", probes=args.probes,
+            session=session, public_session=public, shuffle_groups=groups or None)
+        result["hardened"].append(dict(
+            shuffle_groups=groups or "per-query",
+            decisions_identical=[a.catch for a in legacy.runs] == [b.catch for b in hard["runs"]],
+            seconds=round(hard["timings"]["total_seconds"], 2),
+            slowdown=round(hard["timings"]["total_seconds"] / legacy.timings["total_seconds"], 2),
+            bytes=hard["communication"]["total_bytes"]))
+        print(json.dumps(result["hardened"][-1]), flush=True)
+    print(json.dumps(result, indent=1))
 
 
 if __name__ == "__main__":

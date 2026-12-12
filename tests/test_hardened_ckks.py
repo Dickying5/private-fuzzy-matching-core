@@ -78,6 +78,31 @@ def test_batch_matches_plaintext_reference(world):
     assert [r.catch for r in out["runs"]] == [plaintext_catch(artifacts, q, 2) for q in batch]
 
 
+@pytest.mark.parametrize("groups", [1, 2])
+def test_grouped_batch_matches_plaintext_reference(world, groups):
+    db, artifacts, session, public = world
+    batch = queries(db)
+    out = H.run_hardened_multi_attribute_batch(batch, artifacts=artifacts, guard=guard(),
+                                               principal="bank-a", probes=2, shuffle_groups=groups,
+                                               session=session, public_session=public)
+    assert [r.catch for r in out["runs"]] == [plaintext_catch(artifacts, q, 2) for q in batch]
+
+
+def test_lane_masks_share_order_only_inside_a_group():
+    k, lanes = 50, 6
+    per_lane = H._lane_masks(k, lanes, None)
+    assert len({tuple(m.perm) for m in per_lane}) == lanes
+    grouped = H._lane_masks(k, lanes, 2)
+    perms = [tuple(m.perm) for m in grouped]
+    assert perms[0] == perms[1] == perms[2] and perms[3] == perms[4] == perms[5]
+    assert perms[0] != perms[3]
+    assert len({m.scale for m in grouped}) == lanes          # affine map stays per lane
+    assert len({tuple(m.perm) for m in H._lane_masks(k, 3, 10)}) == 3   # groups capped at lanes
+    for bad in (0, -1, 1.5, True, "2"):
+        with pytest.raises(ValueError):
+            H._lane_masks(k, lanes, bad)
+
+
 def test_round2_requires_fresh_ticket_and_budget(world):
     db, artifacts, session, public = world
     g = QueryGuard(BudgetPolicy(max_queries_per_window=1, max_lanes_per_request=1, max_probes=1))
