@@ -31,6 +31,12 @@ K_CLUSTERS_AUTO_FACTOR = 1.4
 # top-3 imposes a hard cap of at most 3 clusters' columns at the cost of
 # lowering recall from 1.0000 to top-3. This trade-off is deliberate: without a
 # cost cap, exhaustive probing is unsuitable for production.
+#
+# Correction: early stop may only save Party A's decryptions. If B stops when A
+# stops, B learns whether A's query matched (and where), so B always evaluates
+# probes * max_size columns. Exhaustive probing is therefore a full padded scan
+# for every query, matching or not; the early-stop savings quoted elsewhere in
+# this repo are not available to a leak-free deployment.
 DEFAULT_MULTI_ATTRIBUTE_PROBES = 3
 
 
@@ -69,6 +75,11 @@ def choose_k(n: int, mode: str | int = "sqrt") -> int:
     =======  =====  ==============  ==========  =========
 
     A full linear scan is 5000 columns, so every row here is a >8x reduction.
+
+    **Caveat:** these column counts assume B stops when A's early stop fires,
+    which tells B whether the query matched. Under the leak-free fixed schedule
+    B scans ``probes * max_size`` columns per query regardless of the outcome,
+    so this table measures A's decryptions, not B's private Round-2 cost.
     Means over k-means seeds 7/13/42; ``p95`` is the per-seed p95 averaged, not a
     max (a max from one initialization is not a stable number).
 

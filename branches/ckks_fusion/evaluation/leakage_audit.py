@@ -45,6 +45,21 @@ ROWS = [
         "code_audit: check_tiled_score_batch decrypts all tiles"),
     Row("Final output", "catch: bool (API layer)", "catch: bool", "catch: bool", "Unimplemented",
         "code_audit: MatchResult in protocol/types.py"),
+    # --- Key-holder (Party A) view. Earlier rows only covered B's view; A holds the
+    # secret key, so everything B returns is plaintext to A.
+    Row("Round-1 centroid scores", "Visible to A: all k scores, unmasked", "Not audited", "Not audited",
+        "Not audited",
+        "measured: branches/leakage_feasibility (multi-attribute membership AUC ~0.99 after >=3000 ordinary queries)"),
+    Row("B scaler mean/scale", "Not sent (folded into B's centroids)", "Not audited", "Not audited",
+        "Not audited",
+        "code_audit: preprocessing/normalizer.py::fold_standardization; previously sent to A"),
+    Row("Round-2 masked scores", "Visible to A: r*(cos-tau), r in [1,10], per column", "Not audited",
+        "Not audited", "Not audited",
+        "code_audit: magnitude within 10x and column position of each hit are visible to A"),
+    # --- B's view of A's output.
+    Row("Early-stop position", "Hidden: B runs probes x max_size columns", "Not audited", "Not audited",
+        "Not audited",
+        "code_audit: orchestrator.drain_party_b_stream / run_multi_attribute_protocol; previously B stopped with A"),
 ]
 
 

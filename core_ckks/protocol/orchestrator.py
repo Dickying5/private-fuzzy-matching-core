@@ -35,6 +35,21 @@ from protocol.types import (
 )
 
 
+def drain_party_b_stream(stream) -> int:
+    """Finish B's Round-2 schedule after A stops reading; return items drained.
+
+    B's Round-2 responders are lazy generators. If A's early stop also stopped
+    B, B would observe *when* A stopped: whether A's query matched, and at which
+    probe/column. That is A's output, so B always runs the full public schedule
+    (every padded column of every probe). A's early stop only saves A's own
+    decryptions.
+    """
+    drained = 0
+    for _ in stream:
+        drained += 1
+    return drained
+
+
 @dataclass
 class ProtocolRun:
     """Debug-friendly end-to-end result for tests and local experiments."""
@@ -85,6 +100,7 @@ def run_single_query_protocol(
     encrypted_sim_scores = compare_to_centroids(
         first_round_request,
         artifacts.centroids,
+        offsets=artifacts.centroid_offsets,
     )
     second_round_request, cluster_debug = choose_cluster_and_build_request(
         encrypted_sim_scores,
@@ -102,6 +118,7 @@ def run_single_query_protocol(
         party_a_state.secret_context,
         early_stop=early_stop,
     )
+    drain_party_b_stream(encrypted_scores)
     return ProtocolRun(
         match_result=match_result,
         artifacts=artifacts,
@@ -148,6 +165,7 @@ def run_batch_query_protocol(
         first_round_for_b,
         artifacts.centroids,
         serialize_output=serialize_communication,
+        offsets=artifacts.centroid_offsets,
     )
     second_round_request, tiled_cluster_debug = choose_clusters_and_build_tiled_request(
         encrypted_sim_scores,
@@ -177,6 +195,7 @@ def run_batch_query_protocol(
         probe_count=tiled_cluster_debug.probe_count,
         original_batch_size=len(query_names),
     )
+    drain_party_b_stream(encrypted_scores)
     return BatchProtocolRun(
         batch_match_result=BatchMatchResult(catches=tiled_match_result.catches),
         artifacts=artifacts,

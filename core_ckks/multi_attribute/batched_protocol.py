@@ -86,12 +86,20 @@ def _report(progress, stage, completed, total):
 
 
 def compare_batch_centroids(request: FeatureStream, centroids: np.ndarray,
-                             session: serial.MultiPublicSession, *, progress=None) -> list[bytes]:
-    """B: stream one feature at a time, accumulate all centroid score tiles."""
+                             session: serial.MultiPublicSession, *, progress=None,
+                             offsets: np.ndarray | None = None) -> list[bytes]:
+    """B: stream one feature at a time, accumulate all centroid score tiles.
+
+    ``offsets`` are B's per-centroid constants from scaler folding.
+    """
     matrix = np.asarray(centroids, dtype=np.float64)
     if matrix.ndim != 2 or not matrix.size or not np.isfinite(matrix).all():
         raise ValueError("centroids must be a nonempty finite matrix")
     k, d = matrix.shape
+    if offsets is not None:
+        offsets = np.asarray(offsets, dtype=np.float64)
+        if offsets.shape != (k,) or not np.isfinite(offsets).all():
+            raise ValueError("offsets must be a finite vector with one entry per centroid")
     m, width = request.layout.batch_size, request.layout.tile_width
     acc = [None] * ((k + width - 1) // width)
     for f, query in enumerate(_load_features(request, session, d)):
@@ -107,8 +115,15 @@ def compare_batch_centroids(request: FeatureStream, centroids: np.ndarray,
             else:
                 acc[tile] += term
         _report(progress, "round1_features", f + 1, d)
-    return [(value if value is not None else ts.ckks_vector(
-        session.context, [0.0] * request.layout.active_slots)).serialize() for value in acc]
+    acc = [value if value is not None else ts.ckks_vector(
+        session.context, [0.0] * request.layout.active_slots) for value in acc]
+    if offsets is not None:
+        for tile in range(len(acc)):
+            start = tile * width
+            values = np.zeros(width)
+            values[:min(width, k - start)] = offsets[start:start + width]
+            acc[tile] = acc[tile] + np.tile(values, m).tolist()
+    return [value.serialize() for value in acc]
 
 
 def _decrypt_tiles(blobs: Iterable[bytes], context: ts.Context,
@@ -309,7 +324,8 @@ def run_multi_attribute_batch(queries, *, artifacts: serial.MultiOfflineArtifact
     communication["up1_bytes"] += len(session.context_id.encode("ascii"))
     first = FeatureStream(session.context_id, first_layout, schema.cluster_dim,
                           stream(standardized, first_layout, "up1_bytes"))
-    response = compare_batch_centroids(first, artifacts.centroids, public_session, progress=progress)
+    response = compare_batch_centroids(first, artifacts.centroids, public_session, progress=progress,
+                                       offsets=artifacts.centroid_offsets)
     communication["down1_bytes"] = sum(map(len, response))
     first_done = perf_counter()
     centroid_scores = _decrypt_tiles(response, session.secret_context, first_layout, k)
@@ -339,6 +355,7 @@ def run_multi_attribute_batch(queries, *, artifacts: serial.MultiOfflineArtifact
             checked_columns=p * artifacts.max_size, first_positive_column=column,
             artifacts=artifacts, probed_clusters=tuple(map(int, order[i])),
             first_positive_cluster=int(order[i, probe]) if found else None,
+            scanned_columns=p * artifacts.max_size,
         ))
     communication["total_bytes"] = sum(communication[key] for key in
                                         ("up1_bytes", "down1_bytes", "up2_bytes", "down2_bytes"))

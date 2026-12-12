@@ -17,7 +17,7 @@ from config.params import (
     choose_k,
 )
 from minhash.encoder import batch_encode
-from preprocessing.normalizer import l2_normalize
+from preprocessing.normalizer import fold_standardization, l2_normalize
 from protocol.types import OfflineArtifacts
 
 
@@ -59,6 +59,17 @@ def prepare_party_b_offline(
         normalized_50, cluster_assignments, centroids.shape[0]
     )
 
+    centroid_offsets = np.zeros(centroids.shape[0], dtype=np.float64)
+    if projection_dim is None:
+        # B's scaler statistics are a per-feature summary of B's database and
+        # must stay with B. Fold them into the centroids; A then encrypts its
+        # raw vector and the A-facing transform below is the identity.
+        centroids, centroid_offsets = fold_standardization(
+            centroids, scaler_mean, scaler_scale
+        )
+        scaler_mean = np.zeros_like(scaler_mean)
+        scaler_scale = np.ones_like(scaler_scale)
+
     return OfflineArtifacts(
         centroids=centroids,
         cluster_matrix=cluster_matrix,
@@ -68,13 +79,19 @@ def prepare_party_b_offline(
         max_size=max_size,
         projection_dim=projection_dim,
         projection_seed=projection_seed,
+        centroid_offsets=centroid_offsets,
     )
 
 
 def fit_scaler(
     normalized_200: np.ndarray,
 ) -> tuple[StandardScaler, np.ndarray, np.ndarray, np.ndarray]:
-    """Fit Party B's scaler and expose its parameters for Party A."""
+    """Fit Party B's private scaler.
+
+    The returned ``mean_``/``scale_`` describe B's database feature-by-feature
+    and must not be sent to Party A; ``prepare_party_b_offline`` folds them
+    into the centroids via ``fold_standardization``.
+    """
     matrix = np.asarray(normalized_200, dtype=np.float64)
     if matrix.ndim != 2 or matrix.shape[1] != NUM_PERMUTATIONS_CLUSTER:
         raise ValueError(
@@ -134,6 +151,8 @@ def save_offline_artifacts(
     projection_dim = -1 if artifacts.projection_dim is None else artifacts.projection_dim
     np.save(output_dir / "projection_dim.npy", np.array([projection_dim]))
     np.save(output_dir / "projection_seed.npy", np.array([artifacts.projection_seed]))
+    if artifacts.centroid_offsets is not None:
+        np.save(output_dir / "centroid_offsets.npy", artifacts.centroid_offsets)
 
 
 def load_offline_artifacts(save_dir: str | pathlib.Path) -> OfflineArtifacts:
@@ -143,6 +162,10 @@ def load_offline_artifacts(save_dir: str | pathlib.Path) -> OfflineArtifacts:
     seed_path = input_dir / "projection_seed.npy"
     stored_dim = int(np.load(projection_path)[0]) if projection_path.exists() else -1
     projection_seed = int(np.load(seed_path)[0]) if seed_path.exists() else 42
+    # Artifacts saved before scaler folding have no offsets; their centroids
+    # are unfolded and their scaler is the real one, which stays consistent.
+    offsets_path = input_dir / "centroid_offsets.npy"
+    centroid_offsets = np.load(offsets_path) if offsets_path.exists() else None
     return OfflineArtifacts(
         centroids=np.load(input_dir / "centroids.npy"),
         cluster_matrix=np.load(input_dir / "cluster_matrix.npy"),
@@ -152,4 +175,5 @@ def load_offline_artifacts(save_dir: str | pathlib.Path) -> OfflineArtifacts:
         max_size=int(np.load(input_dir / "max_size.npy")[0]),
         projection_dim=stored_dim if stored_dim > 0 else None,
         projection_seed=projection_seed,
+        centroid_offsets=centroid_offsets,
     )

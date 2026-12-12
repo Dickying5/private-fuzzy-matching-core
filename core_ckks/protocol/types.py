@@ -41,12 +41,16 @@ class OfflineArtifacts:
 
     centroids: np.ndarray
     cluster_matrix: np.ndarray
+    # A-facing query transform. Identity once B has folded its private scaler
+    # into ``centroids``/``centroid_offsets``; never put B's real statistics here.
     scaler_mean: np.ndarray
     scaler_scale: np.ndarray
     cluster_assignments: np.ndarray
     max_size: int
     projection_dim: int | None = None
     projection_seed: int = 42
+    # Per-centroid plaintext offsets B adds in Round 1 (None = all zero).
+    centroid_offsets: np.ndarray | None = None
 
 
 @dataclass

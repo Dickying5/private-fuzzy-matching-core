@@ -13,6 +13,7 @@ from ckks.context import create_ckks_context
 from ckks.keys import encrypt, serialize_public_context
 from ckks.operations import add_plain, dot_ct_ct, dot_ct_pt, matmul_ct_pt
 from clustering.kmeans_cosine import run_cosine_kmeans
+from preprocessing.normalizer import fold_standardization
 from config.params import (
     CLUSTER_MATRIX_MAX_BYTES,
     KMEANS_ITERATIONS,
@@ -64,6 +65,8 @@ def accept_multi_public_session(public_bytes: bytes) -> MultiPublicSession:
 class MultiOfflineArtifacts:
     centroids: np.ndarray
     cluster_matrix: np.ndarray
+    # A-facing query transform: identity once B folds its private scaler into
+    # ``centroids``/``centroid_offsets``. Never put B's real statistics here.
     scaler_mean: np.ndarray
     scaler_scale: np.ndarray
     cluster_assignments: np.ndarray
@@ -76,6 +79,8 @@ class MultiOfflineArtifacts:
     # only. Private Round 2 must always scan max_size columns rather than
     # truncating to a secret cluster's size, which would leak the chosen cluster.
     cluster_sizes: np.ndarray | None = None
+    # Per-centroid plaintext offsets B adds in Round 1 (None = all zero).
+    centroid_offsets: np.ndarray | None = None
 
     def width_of(self, cluster_index: int) -> int:
         """Return the number of occupied columns in the given cluster."""
@@ -115,6 +120,7 @@ class MultiSecondRoundRequest:
 class MultiProtocolRun:
     catch: bool
     selected_cluster: int
+    # Columns A decrypted (A-local early stop may make this < scanned_columns).
     checked_columns: int
     first_positive_column: int | None
     artifacts: MultiOfflineArtifacts
@@ -122,6 +128,8 @@ class MultiProtocolRun:
     probed_clusters: tuple[int, ...] = ()
     first_positive_cluster: int | None = None
     communication: dict[str, int] = field(default_factory=dict)
+    # Columns B evaluated and shipped: always probes * max_size (public schedule).
+    scanned_columns: int = 0
 
 
 def _build_cluster_matrix(
@@ -211,6 +219,15 @@ def prepare_party_b_multi_offline(
         match_vectors, assignments, centroids.shape[0]
     )
 
+    # B's scaler statistics are per-bucket frequencies of B's own database
+    # (for exact-hash attributes, mean_ is literally the bucket occupancy).
+    # Fold them into the centroids so A encrypts its raw vector instead.
+    centroids, centroid_offsets = fold_standardization(
+        centroids, scaler_mean, scaler_scale
+    )
+    scaler_mean = np.zeros_like(scaler_mean)
+    scaler_scale = np.ones_like(scaler_scale)
+
     return MultiOfflineArtifacts(
         centroids=centroids,
         cluster_matrix=cluster_matrix,
@@ -220,6 +237,7 @@ def prepare_party_b_multi_offline(
         max_size=max_size,
         schema=schema,
         cluster_sizes=cluster_sizes,
+        centroid_offsets=centroid_offsets,
     )
 
 
@@ -317,10 +335,21 @@ def compare_multi_to_centroids(
     centroids: np.ndarray,
     *,
     public_session: MultiPublicSession | None = None,
+    offsets: np.ndarray | None = None,
 ) -> list[bytes]:
+    """Round 1 on B: ``<Enc(q), c_j> + offset_j`` for every centroid.
+
+    Pass ``artifacts.centroid_offsets`` together with ``artifacts.centroids``;
+    folded centroids without their offsets give a wrong cluster ranking.
+    """
     matrix = np.asarray(centroids, dtype=np.float64)
     if matrix.ndim != 2:
         raise ValueError("centroids must be 2-D")
+    offs = None
+    if offsets is not None:
+        offs = np.asarray(offsets, dtype=np.float64)
+        if offs.shape != (matrix.shape[0],) or not np.isfinite(offs).all():
+            raise ValueError("offsets must be a finite vector with one entry per centroid")
     ctx = _request_context(
         public_session if public_session is not None else request.public_context_bytes,
         request.context_id,
@@ -330,7 +359,10 @@ def compare_multi_to_centroids(
         raise ValueError(
             f"query dim {enc_query.size()} does not match centroid dim {matrix.shape[1]}"
         )
-    return [dot_ct_pt(enc_query, centroid).serialize() for centroid in matrix]
+    scores = [dot_ct_pt(enc_query, centroid) for centroid in matrix]
+    if offs is not None:
+        scores = [add_plain(score, float(o)) for score, o in zip(scores, offs)]
+    return [score.serialize() for score in scores]
 
 
 def _decrypt_centroid_scores(
@@ -387,10 +419,14 @@ def choose_multi_clusters(
 ) -> tuple[MultiSecondRoundRequest, tuple[int, ...]]:
     """Select clusters to probe and emit an encrypted one-hot selector per probe.
 
-    Probes are ordered by descending centroid score so Round 2 early-stopping
+    Probes are ordered by descending centroid score so A's local early stop
     hits the true cluster as quickly as possible. On FEBRL, the true cluster's
-    average rank is ~0.3, so exhaustive probing with early stop scans only a
-    small fraction of the database for matching queries.
+    average rank is ~0.3.
+
+    Cost caveat: the "scans only a small fraction" figures below were measured
+    with B stopping when A stopped, which leaks the match outcome to B. Under
+    the fixed public schedule B always evaluates ``probes * max_size`` columns,
+    so exhaustive probing costs a full padded scan for every query.
 
     A fixed probe count is used rather than score-gap thresholding because on
     FEBRL (5000 DB), when the true cluster is not ranked first, its score gap
@@ -524,7 +560,9 @@ def decrypt_multi_probe(
     """Consume a ``(cluster_index, column_index, ciphertext)`` stream to detect matches.
 
     With multi-probing, ``early_stop`` applies across clusters: decryption stops
-    at the first column exceeding ``eps``, avoiding work on lower-ranked probes.
+    at the first column exceeding ``eps``. This saves A's decryptions only; B
+    must still evaluate and ship every probe x column (see
+    ``run_multi_attribute_protocol``), or B learns the match outcome.
     """
 
     if not np.isfinite(eps) or eps < 0:
@@ -623,7 +661,10 @@ def run_multi_attribute_protocol(
     if public_session is None:
         public_session = accept_multi_public_session(first_req.public_context_bytes)
     enc_centroid_scores = compare_multi_to_centroids(
-        first_req, artifacts.centroids, public_session=public_session
+        first_req,
+        artifacts.centroids,
+        public_session=public_session,
+        offsets=artifacts.centroid_offsets,
     )
     second_req, probed_clusters = choose_multi_clusters(
         enc_centroid_scores, state, probes=probes
@@ -661,6 +702,10 @@ def run_multi_attribute_protocol(
         catch, checked, first_positive, first_probe = decrypt_multi_probe(
             stream, state, **decrypt_kwargs,
         )
+        # Fixed public schedule: B finishes every probe x max_size column even
+        # after A has its answer. Stopping B here would tell B whether A's
+        # query matched and at which (probe, column).
+        scanned = checked + sum(1 for _ in stream)
     finally:
         stream.close()
     communication["total_bytes"] = sum(
@@ -675,4 +720,5 @@ def run_multi_attribute_protocol(
         probed_clusters=probed_clusters,
         first_positive_cluster=None if first_probe is None else probed_clusters[first_probe],
         communication=communication,
+        scanned_columns=scanned,
     )

@@ -73,12 +73,30 @@ def _sample_positive_mask() -> float:
     return _RNG.uniform(RANDOM_MASK_MIN, RANDOM_MASK_MAX)
 
 
+def _validate_offsets(offsets, k: int) -> np.ndarray | None:
+    """Check B's per-centroid Round-1 offsets (from scaler folding)."""
+    if offsets is None:
+        return None
+    arr = np.asarray(offsets, dtype=np.float64)
+    if arr.shape != (k,):
+        raise ValueError(f"centroid offsets must have shape ({k},), got {arr.shape}")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("centroid offsets contain NaN or Inf")
+    return arr
+
+
 def compare_to_centroids(
     first_round_request: FirstRoundRequest,
     centroids: np.ndarray,
     serialize_output: bool = False,
+    *,
+    offsets: np.ndarray | None = None,
 ) -> list[EncryptedScalar]:
-    """Step 3: compute encrypted query-to-centroid scores on Party B."""
+    """Step 3: compute encrypted query-to-centroid scores on Party B.
+
+    ``offsets`` are the per-centroid constants from scaler folding; pass
+    ``artifacts.centroid_offsets`` whenever the centroids are folded.
+    """
     matrix = np.asarray(centroids, dtype=np.float64)
     if matrix.ndim != 2:
         raise ValueError(f"centroids must be 2-D, got shape {matrix.shape}")
@@ -95,6 +113,11 @@ def compare_to_centroids(
             f"centroid feature count {feature_count}"
         )
     encrypted_scores = [dot_ct_pt(encrypted_query_200, centroid) for centroid in matrix]
+    offs = _validate_offsets(offsets, matrix.shape[0])
+    if offs is not None:
+        encrypted_scores = [
+            add_plain(score, float(o)) for score, o in zip(encrypted_scores, offs)
+        ]
     if serialize_output:
         return [score.serialize() for score in encrypted_scores]
     return encrypted_scores
@@ -151,6 +174,8 @@ def compare_batch_to_centroids(
     request: BatchFirstRoundRequest,
     centroids: np.ndarray,
     serialize_output: bool = False,
+    *,
+    offsets: np.ndarray | None = None,
 ) -> list[EncryptedScalar]:
     """Step 3 (Batch): compute encrypted query-batch-to-centroid scores on Party B.
     Args:
@@ -180,6 +205,12 @@ def compare_batch_to_centroids(
         batch_size=batch_size,
     )
     score_ciphertexts = batch_dot_ct_pt(enc_query_200, matrix)
+    offs = _validate_offsets(offsets, k)
+    if offs is not None:
+        score_ciphertexts = [
+            score + [float(o)] * batch_size
+            for score, o in zip(score_ciphertexts, offs)
+        ]
     if serialize_output:
         return serialize_feature_batch(score_ciphertexts)
     return score_ciphertexts
@@ -291,6 +322,7 @@ def compare_tiled_batch_to_centroids(
     centroids: np.ndarray,
     *,
     serialize_output: bool = False,
+    offsets: np.ndarray | None = None,
 ) -> list[EncryptedScalar]:
     """V2 Step 3: evaluate multiple centroid tiles simultaneously via 2-D tiling.
     Returns ceil(k / T) ciphertexts, each holding m * T score slots.
@@ -316,6 +348,7 @@ def compare_tiled_batch_to_centroids(
         feature_count=feature_count,
         layout=layout,
     )
+    offs = _validate_offsets(offsets, k)
     score_tiles = []
     for _, start, valid_width in iter_tile_slices(k, layout):
         tile = pack_centroid_tile(matrix, layout, start, valid_width)
@@ -324,6 +357,10 @@ def compare_tiled_batch_to_centroids(
             acc = acc + (
                 enc_query_200[f] * expand_plain_tile(tile[:, f], layout).tolist()
             )
+        if offs is not None:
+            offset_tile = np.zeros(layout.tile_width, dtype=np.float64)
+            offset_tile[:valid_width] = offs[start : start + valid_width]
+            acc = acc + expand_plain_tile(offset_tile, layout).tolist()
         if serialize_output:
             score_tiles.append(acc.serialize())
         else:

@@ -247,7 +247,10 @@ def check_tiled_score_batch_debug(
     probe_count: int = 1,
     original_batch_size: int | None = None,
 ) -> tuple[TiledMatchResult, TiledMatchDebug]:
-    """Decrypt tile by tile and aggregate one or more independent probes per original query."""
+    """Decrypt tile by tile and aggregate one or more independent probes per original query.
+
+    ``early_stop`` is A-local: the caller must still drain B's tile stream.
+    """
     if isinstance(logical_width, bool) or not isinstance(logical_width, int):
         raise ValueError("logical_width must be an int")
     if logical_width <= 0:
@@ -366,7 +369,13 @@ def check_encrypted_scores_debug(
     early_stop: bool = True,
     eps: float = DECRYPT_EPS,
 ) -> tuple[MatchResult, MatchDebug]:
-    """Step 9: decrypt column scores on Party A to check for an above-threshold match."""
+    """Step 9: decrypt column scores on Party A to check for an above-threshold match.
+
+    ``early_stop`` only skips A's remaining decryptions. It must never stop
+    Party B: B's work and traffic have to follow the full public schedule, or
+    B learns whether and where the query matched (see
+    ``protocol.orchestrator.drain_party_b_stream``).
+    """
 
     checked_columns = 0
     first_positive_column = None
@@ -455,7 +464,8 @@ def check_encrypted_score_batch_debug(
         encrypted_scores: Stream or list of column score ciphertexts (m slots each).
         secret_context: Party A secret context.
         batch_size: Query batch size m.
-        early_stop: Stop consuming the generator once all queries have matched.
+        early_stop: Stop decrypting once all queries have matched. A-local
+            only; the caller must still drain B's stream (fixed schedule).
         eps: Upper bound on threshold floating-point error.
 
     Returns:
