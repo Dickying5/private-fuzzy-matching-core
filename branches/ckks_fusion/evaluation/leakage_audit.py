@@ -1,4 +1,11 @@
-"""Leakage audit table: annotates per item "who can see it / under what condition / evidence level".
+"""Leakage audit tables: per item "who can see it / under what condition / evidence level".
+
+Two tables:
+    ROWS          -- what the database holder (B) can see, per Round-2 layout.
+    QUERIER_ROWS  -- what the querier (A) can learn, legacy main path vs the
+                     hardened path (core_ckks/multi_attribute/hardened.py) and
+                     the weighted PSI track. A dishonest A is the main risk in
+                     AML screening, so this table matters as much as ROWS.
 
 Only three evidence levels are allowed and must not be mixed:
     code_audit   -- behavior confirmed by reading the code
@@ -48,8 +55,85 @@ ROWS = [
 ]
 
 
+@dataclass
+class QuerierRow:
+    item: str
+    legacy: str
+    hardened: str
+    weighted_psi: str
+    evidence: str
+
+
+QUERIER_ROWS = [
+    QuerierRow("Raw centroid similarities (Round 1)",
+               "Learned exactly: A decrypts <q, c> per centroid; basis-vector probes recover every centroid",
+               "Not learned: per-query permutation + positive affine map; A sees a*<q,c_perm[j]>+b",
+               "N/A (no clustering round)",
+               "measured: tests/test_hardened_ckks.py::test_legacy_round1_leaks_centroid_coordinates / "
+               "test_hardened_round1_reveals_only_order"),
+    QuerierRow("Centroid ranking for its own query",
+               "Learned (needed to pick top-p)",
+               "Learned, plus affine-invariant shape of the score multiset (gap ratios)",
+               "N/A",
+               "code_audit: hardened_compare_to_centroids; residual, see docs/QUERIER_HARDENING.md"),
+    QuerierRow("Cluster IDs of probed clusters",
+               "Learned (A builds plaintext one-hot over cluster IDs)",
+               "Not learned: positions are unlinkable across queries",
+               "N/A",
+               "code_audit: hardened_choose_positions"),
+    QuerierRow("Effect of an inflated query norm",
+               "Lowers the effective threshold; binary search on the scale factor reads record coordinates",
+               "Output turns to random-sign noise unless ||q'||=1 (slack coordinate cannot hide ||q||>1)",
+               "Unchecked: Bob's norm/range check is local only; admission gate ANDs self-declared bits",
+               "measured: test_norm_amplification; code_audit: weighted_psi_protocol.cpp decode()/admission"),
+    QuerierRow("Effect of a non-one-hot selector",
+               "Scales or mixes candidates (e.g. 2*e_c doubles every score)",
+               "Output turns to noise unless every entry is 0/1 and entries sum to 1",
+               "N/A (routing is inside the circuit)",
+               "measured: test_selector_amplification, test_batched_round2_rejects_amplified_lane"),
+    QuerierRow("Per-candidate Round 2 values",
+               "mask*(score-tau), mask in [1,10]: sign plus masked magnitude",
+               "Same for honest queries (unchanged known limitation)",
+               "Only final membership bits (+ global gray abort bit)",
+               "code_audit: column_wise_multi_probe_matching / hardened_column_matching"),
+    QuerierRow("Number of oracle queries",
+               "Unlimited, unlogged",
+               "Per-principal window and lifetime budget, probe cap, single-use Round1->Round2 ticket, "
+               "hash-chained audit log",
+               "Budget/audit available via weighted_psi_py/budget_gate.py; launcher must call it",
+               "measured: tests/test_query_guard.py, tests/test_budget_gate.py"),
+    QuerierRow("Adaptive valid-looking queries (hill climbing on hit bits)",
+               "Possible",
+               "Still possible within the budget; needs ZK proof of well-formed encoding to close",
+               "Still possible within the budget",
+               "design: out of scope, see docs/QUERIER_HARDENING.md"),
+]
+
+
 def audit() -> list[Row]:
     return ROWS
+
+
+def querier_audit() -> list[QuerierRow]:
+    return QUERIER_ROWS
+
+
+def write_querier_csv(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["Item (what A learns)", "Legacy main path", "Hardened CKKS path",
+                         "Weighted PSI track", "Evidence Level"])
+        for row in QUERIER_ROWS:
+            writer.writerow([row.item, row.legacy, row.hardened, row.weighted_psi, row.evidence])
+
+
+def render_querier() -> str:
+    lines = []
+    for row in QUERIER_ROWS:
+        lines.append(f"* {row.item}\n    legacy:       {row.legacy}\n    hardened:     {row.hardened}"
+                     f"\n    weighted PSI: {row.weighted_psi}\n    evidence:     {row.evidence}")
+    return "\n".join(lines)
 
 
 def write_csv(path: Path) -> None:
