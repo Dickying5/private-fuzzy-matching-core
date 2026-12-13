@@ -250,6 +250,20 @@ class QueryGuard:
             self.audit.append("round2", principal=principal, decision="admitted", **fields)
             return ticket
 
+    def ticket_secret(self, ticket_id: str) -> Any:
+        """Read a live ticket's secret without consuming it.
+
+        Used by the accountable responder to seal the Round 1 permutations to
+        its compliance unit right after Round 1. Raises ``GuardError`` for an
+        unknown or expired ticket.
+        """
+
+        with self._lock:
+            ticket = self._tickets.get(ticket_id) if isinstance(ticket_id, str) else None
+            if ticket is None or ticket.expires_at < self._clock():
+                raise GuardError("unknown, used or expired ticket")
+            return ticket.secret
+
     def _expire_tickets(self, now: float) -> None:
         for key in [key for key, ticket in self._tickets.items() if ticket.expires_at < now]:
             del self._tickets[key]
