@@ -52,6 +52,18 @@ class RequestEvidence:
         return self.authorization["body"]
 
 
+def _guard_admitted(entries: list[dict[str, Any]], event: str, principal: str, context_id: str,
+                    **expected: Any) -> bool:
+    """Exactly one guard admission of ``event`` in ``entries``, matching ``expected``."""
+
+    admitted = [e for e in entries if e.get("event") == event and e.get("decision") == "admitted"]
+    if len(admitted) != 1:
+        return False
+    entry = admitted[0]
+    return (entry.get("principal") == principal and entry.get("context_id") == context_id
+            and all(entry.get(key) == value for key, value in expected.items()))
+
+
 class AccountableResponder:
     def __init__(self, key: InstitutionKey, agreement: DataSharingAgreement, trust: TrustStore, *,
                  log: TransparencyLog, guard: Any, escrow_public: bytes, snapshot_id: str,
@@ -88,7 +100,8 @@ class AccountableResponder:
         raise AuthorizationError(code)
 
     def _verify_common(self, envelope: Any, body_type: str, allowed: frozenset[str], event: str):
-        request_id = envelope.get("body", {}).get("request_id") if isinstance(envelope, dict) else None
+        inner = envelope.get("body") if isinstance(envelope, dict) else None
+        request_id = inner.get("request_id") if isinstance(inner, dict) else None
         try:
             body = self.trust.verify(envelope, institution=self.agreement.querier,
                                      role=ROLE_QUERIER, body_type=body_type)
@@ -158,8 +171,17 @@ class AccountableResponder:
         if reader.hexdigest() != body["payload_digest"]:
             self.evidence[rid].state = "failed"
             self._refuse(authorization, "response", "PAYLOAD_DIGEST_MISMATCH", rid)
+        # The guard charged what the ciphertext layout carried; it must be the
+        # lane count A signed and committed to, or uncommitted lanes slip through.
+        if not _guard_admitted(entries, "round1", body["requester"], body["context_id"],
+                               lanes=body["lanes"]):
+            self.evidence[rid].state = "failed"
+            self._refuse(authorization, "response", "LANE_COUNT_MISMATCH", rid)
 
         masks = self.guard.ticket_secret(ticket_id)
+        if len(masks) != body["lanes"]:
+            self.evidence[rid].state = "failed"
+            self._refuse(authorization, "response", "LANE_COUNT_MISMATCH", rid)
         escrow_payload = {"type": "match_escrow", "request_id": rid, "snapshot_id": self.snapshot_id,
                           "lanes": body["lanes"],
                           "perms": [[int(c) for c in mask.perm] for mask in masks]}
@@ -213,6 +235,11 @@ class AccountableResponder:
                 or select_reader.hexdigest() != body["selector_digest"]):
             evidence.state = "failed"
             self._refuse(authorization, "response", "PAYLOAD_DIGEST_MISMATCH", rid)
+        # Probes A signed for (and the desk later trusts) must be what ran.
+        if not _guard_admitted(entries, "round2", body["requester"], evidence.body["context_id"],
+                               lanes=evidence.body["lanes"], probes=body["probes"]):
+            evidence.state = "failed"
+            self._refuse(authorization, "response", "PROBE_COUNT_MISMATCH", rid)
         out_digest = StreamDigest(D_RESPONSE2)
         for blob in response:
             out_digest.update(blob)

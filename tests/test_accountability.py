@@ -8,7 +8,7 @@ from accountability import (AuthorizationError, EquivocationError, InstitutionKe
                             TransparencyLog, audit_log, envelope_digest, stream_digest,
                             verify_consistency, verify_inclusion, verify_opening)
 from accountability.canonical import canonical_bytes
-from accountability.messages import D_ROUND1
+from accountability.messages import D_ROUND1, D_ROUND2_MATCH, D_ROUND2_SELECT
 from accountability.translog import Cosigner
 from hardening import GuardError
 
@@ -214,3 +214,49 @@ def test_envelope_digest_changes_with_any_field():
     other = copy.deepcopy(env)
     other["body"]["lanes"] = 8
     assert envelope_digest(env) != envelope_digest(other)
+
+
+def test_lane_count_must_match_what_was_signed():
+    # A signs for 4 lanes but the ciphertext layout carries 8: B must not
+    # answer, or 4 uncommitted lanes would escape the case binding.
+    w = World()
+    record = _auth(w, lanes=4)
+    context = record.authorization["body"]["context_id"]
+    with pytest.raises(AuthorizationError) as err:
+        w.responder.round1(record.authorization, iter([b"x", b"y"]), w.fake_round1(8, context))
+    assert err.value.code == "LANE_COUNT_MISMATCH"
+    assert w.responder.evidence[record.request_id].escrow is None
+
+
+def test_probe_count_must_match_what_was_signed():
+    w = World()
+    record = _auth(w, lanes=4)
+    context = record.authorization["body"]["context_id"]
+    _, ticket_id, receipt = w.responder.round1(record.authorization, iter([b"x", b"y"]),
+                                               w.fake_round1(4, context))
+    auth2 = w.querier.authorize_round2(record.request_id, ticket_id=ticket_id, probes=1,
+                                       match_digest=stream_digest([b"m"], D_ROUND2_MATCH),
+                                       selector_digest=stream_digest([b"s"], D_ROUND2_SELECT))
+    with pytest.raises(AuthorizationError) as err:
+        w.responder.round2(auth2, iter([b"m"]), iter([b"s"]), w.fake_round2(4, 2, context),
+                           ticket_id=ticket_id)
+    assert err.value.code == "PROBE_COUNT_MISMATCH"
+
+
+def test_receipt_must_prove_the_response_was_logged():
+    w = World()
+    record = _auth(w, payload=(b"x", b"y"))
+    context = record.authorization["body"]["context_id"]
+    response, _, receipt = w.responder.round1(record.authorization, iter([b"x", b"y"]),
+                                              w.fake_round1(4, context))
+    body = copy.deepcopy(receipt["body"])
+    body["entries"] = [i for i in body["entries"] if i["entry"]["event"] != "response"]
+    stripped = w.b_key.sign(body)                  # B signs a receipt that omits the issue
+    with pytest.raises(ReceiptError):
+        w.querier.accept_receipt(stripped, round_=1, response_digest=_resp(response, 1))
+
+
+def test_non_dict_body_is_refused_cleanly():
+    w = World()
+    with pytest.raises(AuthorizationError):
+        w.responder.round1({"body": "not a dict"}, iter([]), w.fake_round1(4, "00" * 32))
