@@ -120,6 +120,12 @@ def _validate_fixed_k(k: int, n: int) -> int:
 POLY_MODULUS_DEGREE = 8192        # polynomial modulus degree (paper / baseline default)
 COEFF_MOD_BIT_SIZES = [60, 40, 40, 60]  # CKKS coefficient modulus chain
 SCALE = 2 ** 40             # scaling factor (fixed-point precision)
+# Chain for the three-way output path (multi_attribute/threeway.py). Round 2
+# uses two levels, so the bottom level keeps 39+39 = 78 bits and can carry
+# the additive masks (|r| < 2^32) with headroom; [60, 40, 40, 60] leaves only
+# 2^20 of capacity there. Total 218 bits is the HE-standard 128-bit limit for
+# N = 8192. Measured decode error of a masked slot ~ |r| * 2^-50.
+THREEWAY_COEFF_MOD_BIT_SIZES = [39, 39, 40, 40, 60]
 
 # ==================== Protocol Parameters ====================
 SIMILARITY_THRESHOLD = 0.9        # cosine similarity threshold tau

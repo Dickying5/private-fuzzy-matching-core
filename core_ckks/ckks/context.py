@@ -8,7 +8,7 @@ import tenseal as ts
 from config.params import COEFF_MOD_BIT_SIZES, POLY_MODULUS_DEGREE, SCALE
 
 
-def create_ckks_context() -> ts.Context:
+def create_ckks_context(coeff_mod_bit_sizes=None) -> ts.Context:
     """Create and return a TenSEAL CKKS context with Galois keys configured.
 
     Uses global encryption parameters from config.params:
@@ -24,7 +24,8 @@ def create_ckks_context() -> ts.Context:
     ctx = ts.context(
         ts.SCHEME_TYPE.CKKS,
         poly_modulus_degree=POLY_MODULUS_DEGREE,
-        coeff_mod_bit_sizes=COEFF_MOD_BIT_SIZES,
+        coeff_mod_bit_sizes=list(COEFF_MOD_BIT_SIZES if coeff_mod_bit_sizes is None
+                                 else coeff_mod_bit_sizes),
     )
     # Explicitly set scaling factor to control fixed-point precision
     ctx.global_scale = SCALE

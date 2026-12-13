@@ -176,7 +176,7 @@ do not help an honest querier's privacy or results, only speed.
 | Gap | Why it stays open | What would close it |
 | :--- | :--- | :--- |
 | Valid-looking adaptive queries | Any unit-norm vector passes the check, so a querier can still hill-climb on hit bits and read masked magnitudes, within its budget | ZK proof that the ciphertext encrypts the encoding of *some* string (MinHash + hashed blocks): research-level; practical step is lattice range/norm proofs |
-| Masked magnitudes in Round 2 | A decrypts `m·(score − τ)` per candidate | Return only the hit bit: CKKS→Yao conversion or a comparison circuit so A gets one bit per query |
+| Masked magnitudes in Round 2 | A decrypts `m·(score − τ)` per candidate | Done in `docs/THREE_WAY_OUTPUT.md`: masked shares and a garbled comparison, so A gets hit, gray zone or miss per query |
 | Ranking and score-shape leakage in Round 1 | Order is needed for top-p | Calibrated noise on Round 1 (DP-style), trading cluster recall |
 | Track B malicious Bob | Semi-honest Yao/ABY, no input consistency across chunks | Malicious-secure 2PC (authenticated garbling) or at least the in-circuit check below |
 | Identity / Sybil | Budget is per principal | Deployment authentication and onboarding |

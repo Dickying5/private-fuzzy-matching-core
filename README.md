@@ -14,6 +14,7 @@ A minimal, self-contained research codebase for **two-party privacy-preserving f
 - **Security model**: Semi-honest 2PC. Party B learns nothing about Party A's queries (and in the hardened protocol, no plaintext selected cluster IDs). An honest Party A learns the hit / miss decision per query (or a global abort in the gray-zone-guarded weighted PSI track), plus the per-candidate masked Round-2 values and, on the legacy CKKS path, raw centroid scores.
 - **Dishonest querier**: the legacy CKKS path does not defend against a querier that deviates (centroid probing, query/selector amplification, unlimited queries). `core_ckks/multi_attribute/hardened.py` adds rank-only Round 1, Round-2 validity binding and a per-principal budget with an audit log; see `docs/QUERIER_HARDENING.md` for what still leaks and what needs ZK proofs or malicious-secure 2PC.
 - **Regulated deployment**: `core_ckks/accountability/` adds signed, case-bound query authorizations, a Merkle transparency log with B-signed receipts and querier/witness cosignatures, and a post-hit exit: pseudonymous match tokens that only B's compliance unit can resolve, on a signed and logged disclosure request, after a plaintext re-check. Wired into the hardened batch path by `core_ckks/multi_attribute/accountable.py`; see `docs/ACCOUNTABILITY_AND_DISCLOSURE.md`.
+- **Three-way output**: `core_ckks/multi_attribute/threeway.py` replaces the masked Round-2 values with a garbled comparison, so A learns only hit, gray zone or miss per query, with thresholds calibrated to a recall target and output labels that serve as disclosure proofs; see `docs/THREE_WAY_OUTPUT.md`. Reference implementation only, not for production: the garbled circuit and OT have had no independent review.
 
 ---
 
@@ -78,6 +79,8 @@ Detailed per-protocol flowcharts and sequence diagrams are in `docs/ARCHITECTURE
 | `core_psi/weighted_psi_py/` | Python per-role exporters, Q16 fixed-point codec, and necessary-condition blocking planner |
 | `branches/ckks_fusion/` | Extracted candidate-selection, leakage audit, and Round-2 kernel/truncation optimization modules |
 | `docs/QUERIER_HARDENING.md` | Dishonest-querier threat model, what the hardened path fixes, residual leakage, Track B in-circuit check spec |
+| `docs/THREE_WAY_OUTPUT.md` | Hit / gray / miss output: masked shares plus a garbled comparison, recall-target calibration, accountability changes, measured cost and accuracy |
+| `core_ckks/twopc/`, `scripts/bench_three_way.py` | Reference garbled circuits (half-gates) and OT extension (IKNP + KOS); three-way accuracy and cost benchmark |
 | `core_ckks/hardening/` | Party B query budget, Round1->Round2 tickets, hash-chained audit log; Round 1 / Round 2 mask samplers |
 | `tests/`, `scripts/bench_querier_hardening.py` | Synthetic-fixture tests (`python -m pytest -q tests`) and legacy-vs-hardened benchmark |
 | `branches/emeans_kmeans_cosine.py` | Extracted FAISS E-Means drop-in clustering adapter for the K-Means vs E-Means control-variable study |

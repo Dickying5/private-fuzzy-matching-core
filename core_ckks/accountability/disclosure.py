@@ -21,9 +21,12 @@ from .canonical import commit
 from .escrow import EscrowError, EscrowKey, sealed_digest
 from .identity import (ROLE_COMPLIANCE, ROLE_QUERIER, InstitutionKey, SignatureError,
                        TrustStore, envelope_digest)
+from twopc.labels import label_digest
+
 from .messages import (C_CASE, C_QUERY, DISCLOSURE_FIELDS, HANDLING_MARKER, T_DISCLOSURE,
-                       T_PACKAGE, T_REFUSAL, VERSION, MatchToken, is_nonneg_int)
-from .responder import ESCROW_AAD_TYPE, RequestEvidence
+                       T_PACKAGE, T_REFUSAL, VERSION, BucketToken, MatchToken, is_nonneg_int,
+                       token_from_dict)
+from .responder import ESCROW_AAD_TYPE, LABEL_ESCROW_AAD_TYPE, RequestEvidence
 from .translog import TransparencyLog
 
 
@@ -41,6 +44,12 @@ class HitVerifier(Protocol):
     def fields(self, snapshot_id: str, record_key: str) -> dict[str, str]:
         """Disclosable fields of the record, as strings."""
 
+    def rescore(self, snapshot_id: str, query: dict[str, Any], probes: int, threshold: float,
+                margin: float, limit: int) -> list[str]:
+        """Three-way output: record keys in the plaintext top-``probes`` clusters
+        for ``query`` that score at least ``threshold - margin``, best first,
+        at most ``limit``."""
+
 
 class DisclosureDesk:
     def __init__(self, key: InstitutionKey, escrow_key: EscrowKey, agreement: DataSharingAgreement,
@@ -56,7 +65,7 @@ class DisclosureDesk:
         self.evidence = evidence
         self.verifier = verifier
         self.clock = clock
-        self.disclosed: set[tuple[str, int, int, int]] = set()
+        self.disclosed: set[tuple] = set()
         self.seen_ids: set[str] = set()
         self.decisions: list[tuple[dict[str, Any], dict[str, Any]]] = []   # (request, answer)
 
@@ -79,7 +88,7 @@ class DisclosureDesk:
             raise _Refuse("MALFORMED")
         now = int(self.clock())
         try:
-            token = MatchToken.from_dict(body["token"])
+            token = token_from_dict(body["token"])
             case, query, instrument = body["case_opening"], body["query_opening"], body["instrument"]
             if set(case) != {"case_ref", "salt"} or set(query) != {"salt", "query"}:
                 raise ValueError
@@ -118,6 +127,9 @@ class DisclosureDesk:
             raise _Refuse("WRONG_REQUESTER")
         if now > auth["issued_at"] + self.agreement.retention_seconds:
             raise _Refuse("RETENTION_EXPIRED")
+        three_way = self.agreement.output_mode == "three_way"
+        if three_way != isinstance(token, BucketToken):
+            raise _Refuse("WRONG_TOKEN_TYPE")
         if evidence.state != "complete" or evidence.round2 is None or evidence.escrow is None:
             raise _Refuse("QUERY_NOT_COMPLETED")
         try:
@@ -135,6 +147,8 @@ class DisclosureDesk:
         if not query_ok:
             raise _Refuse("QUERY_OPENING_MISMATCH")
         probes = evidence.round2["body"]["probes"]
+        if three_way:
+            return self._check_bucket(body, token, query["query"], evidence, probes)
         if not token.probe < probes:
             raise _Refuse("BAD_TOKEN")
         key = (token.request_id, token.lane, token.probe, token.column)
@@ -169,6 +183,45 @@ class DisclosureDesk:
         self.disclosed.add(key)
         return body, fields, token
 
+    def _check_bucket(self, body, token: BucketToken, query: dict[str, Any],
+                      evidence: RequestEvidence, probes: int):
+        key = (token.request_id, token.lane, "bucket")
+        if key in self.disclosed:
+            raise _Refuse("ALREADY_DISCLOSED")
+        if evidence.completion is None or evidence.label_escrow is None:
+            raise _Refuse("QUERY_NOT_COMPLETED")
+        # Label escrow and thresholds as B logged them before A saw the tables.
+        logged = [e for e in self.log.entries()
+                  if e.get("request_id") == token.request_id and e.get("event") == "comparison"]
+        if (len(logged) != 1 or logged[0].get("label_escrow_digest") != sealed_digest(evidence.label_escrow)
+                or evidence.label_escrow_digest != logged[0]["label_escrow_digest"]):
+            raise _Refuse("ESCROW_NOT_COMMITTED")
+        aad = {"type": LABEL_ESCROW_AAD_TYPE, "request_id": token.request_id,
+               "authorization_digest": envelope_digest(evidence.round2)}
+        try:
+            labels = self.escrow_key.open(evidence.label_escrow, aad)
+            escrow = self.escrow_key.open(evidence.escrow, {
+                "type": ESCROW_AAD_TYPE, "request_id": token.request_id,
+                "authorization_digest": envelope_digest(evidence.authorization)})
+        except EscrowError:
+            raise _Refuse("ESCROW_NOT_COMMITTED")
+        expected = labels[token.bucket][token.lane]
+        if label_digest(token.bucket, token.lane, bytes.fromhex(token.proof)) != expected:
+            raise _Refuse("BAD_PROOF")
+        micro = logged[0]["tau_hi_micro" if token.bucket == "hit" else "tau_lo_micro"]
+        keys = self.verifier.rescore(escrow["snapshot_id"], query, probes, micro / 1e6,
+                                     self.agreement.recheck_margin,
+                                     self.agreement.max_records_per_disclosure)
+        if not keys:
+            raise _Refuse("NOT_A_MATCH")
+        records = []
+        for record_key in keys:
+            record = self.verifier.fields(escrow["snapshot_id"], record_key)
+            records.append({name: str(record[name]) for name in body["requested_fields"]
+                            if name in record})
+        self.disclosed.add(key)
+        return body, {"records": records, "bucket": token.bucket}, token
+
     def _answer(self, request: Any, refusal: str | None, accepted) -> dict[str, Any]:
         try:
             request_digest = envelope_digest(request)
@@ -193,8 +246,12 @@ class DisclosureDesk:
             answer = self.key.sign({"type": T_REFUSAL, **common, "reason": refusal})
         else:
             body, fields, token = accepted
+            if isinstance(token, BucketToken):
+                content = {"bucket": fields["bucket"], "records": fields["records"]}
+            else:
+                content = {"fields": fields}
             answer = self.key.sign({"type": T_PACKAGE, **common, "token": token.to_dict(),
-                                    "instrument": body["instrument"], "fields": fields,
+                                    "instrument": body["instrument"], **content,
                                     "handling": HANDLING_MARKER})
         self.decisions.append((request, answer))
         return answer

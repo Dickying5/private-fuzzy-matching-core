@@ -334,6 +334,23 @@ def hardened_match_batch(request: batched.FeatureStream, selectors: batched.Feat
                          tau: float, progress: Callable | None = None) -> list[bytes]:
     """B: Round 2 for a batch. ``request`` carries match_dim + 1 features (slack last)."""
 
+    return [value.serialize() for value in hardened_round2_tiles(
+        request, selectors, cluster_matrix, session, guard=guard, principal=principal,
+        ticket_id=ticket_id, probes=probes, tau=tau, progress=progress)]
+
+
+def hardened_round2_tiles(request: batched.FeatureStream, selectors: batched.FeatureStream,
+                          cluster_matrix: np.ndarray, session: serial.MultiPublicSession, *,
+                          guard: QueryGuard, principal: str, ticket_id: str, probes: int,
+                          tau: float, unit_mask: bool = False,
+                          progress: Callable | None = None) -> list[ts.CKKSVector]:
+    """Round 2 kernel, returning ciphertexts (one per column tile).
+
+    Slot (row, column) holds ``m * (score - tau) + check``. ``unit_mask=True``
+    sets every ``m`` to 1, for callers that hide the value with an additive
+    mask and a secure comparison instead (``threeway.py``).
+    """
+
     if not np.isfinite(tau) or not 0 < tau <= 1:
         raise ValueError("tau must be finite and in (0, 1]")
     matrix = np.asarray(cluster_matrix, dtype=np.float64)
@@ -356,9 +373,12 @@ def hardened_match_batch(request: batched.FeatureStream, selectors: batched.Feat
         total = total + s
     sum_dev = total * total
 
-    masks = [np.fromiter((serial._RNG.uniform(RANDOM_MASK_MIN, RANDOM_MASK_MAX)
-                          for _ in range(rows * width)), dtype=np.float64).reshape(rows, width)
-             for _ in range(tiles)]
+    if unit_mask:
+        masks = [np.ones((rows, width)) for _ in range(tiles)]
+    else:
+        masks = [np.fromiter((serial._RNG.uniform(RANDOM_MASK_MIN, RANDOM_MASK_MAX)
+                              for _ in range(rows * width)), dtype=np.float64).reshape(rows, width)
+                 for _ in range(tiles)]
     scores = [None] * tiles
     norm_sq = None
     for f, query in enumerate(batched._load_features(request, session, d + 1)):
@@ -396,7 +416,7 @@ def hardened_match_batch(request: batched.FeatureStream, selectors: batched.Feat
             check = check + binary[position] * r[position].tolist()
         value = check if scores[tile] is None else scores[tile] + check
         value = value + (-float(tau) * masks[tile]).reshape(-1).tolist()
-        output.append(value.serialize())
+        output.append(value)
     return output
 
 
@@ -478,5 +498,6 @@ __all__ = [
     "HardenedSecondRoundRequest", "hardened_batch_cost", "hardened_choose_positions",
     "hardened_column_matching", "hardened_compare_batch_centroids",
     "hardened_compare_to_centroids", "hardened_match_batch", "hardened_prepare_query",
+    "hardened_round2_tiles",
     "run_hardened_multi_attribute_batch", "run_hardened_multi_attribute_protocol",
 ]

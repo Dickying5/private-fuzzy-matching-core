@@ -16,7 +16,7 @@ from typing import Any, Iterable
 from .agreement import DataSharingAgreement
 from .identity import (ROLE_COMPLIANCE, ROLE_QUERIER, ROLE_RESPONDER, ROLE_WITNESS,
                        SignatureError, TrustStore, envelope_digest)
-from .messages import T_AUTH1, T_AUTH2
+from .messages import T_AUTH1, T_AUTH2, T_COMPLETION
 from .responder import RequestEvidence
 from .translog import checkpoint_digest, leaf_hash, merkle_root
 
@@ -100,6 +100,27 @@ def audit_log(*, entries: list[dict[str, Any]], checkpoints: Iterable[dict[str, 
                                         or body["purpose"] not in agreement.purposes):
             problems.append(f"entry {entry['index']}: legal basis or purpose outside the agreement")
 
+    # 4b. Three-way output: each accepted completion is A's signed statement,
+    # and the outcome logged is the one A signed. Comparisons with no
+    # completion are counted: A ran the circuit and never reported back.
+    completions = [e for e in entries if e.get("event") == "completion" and e.get("decision") == "accepted"]
+    for entry in completions:
+        ev = evidence.get(entry.get("request_id"))
+        envelope = ev.completion if ev is not None else None
+        if envelope is None or envelope_digest(envelope) != entry.get("completion_digest"):
+            problems.append(f"entry {entry['index']}: no signed completion behind it")
+            continue
+        try:
+            body = trust.verify(envelope, institution=agreement.querier, role=ROLE_QUERIER,
+                                body_type=T_COMPLETION)
+        except SignatureError as exc:
+            problems.append(f"entry {entry['index']}: completion signature: {exc}")
+            continue
+        if body["outcome"] != entry.get("outcome"):
+            problems.append(f"entry {entry['index']}: logged outcome differs from the signed one")
+    compared = {e.get("request_id") for e in entries if e.get("event") == "comparison"}
+    completed = {e.get("request_id") for e in completions}
+
     # 5. Receipts A holds are in the log as B signed them.
     for receipt in receipts:
         try:
@@ -133,7 +154,10 @@ def audit_log(*, entries: list[dict[str, Any]], checkpoints: Iterable[dict[str, 
     report.stats = {"entries": len(entries), "checkpoints": len(roots), "cosignatures": cosigned,
                     "authorizations": len(accepted),
                     "disclosures": sum(1 for e in entries if e.get("event") == "disclosure"),
-                    "refusals": sum(1 for e in entries if e.get("decision") == "refused")}
+                    "refusals": sum(1 for e in entries if e.get("decision") == "refused"),
+                    "comparisons": len(compared),
+                    "aborted_comparisons": sum(1 for e in completions if e.get("outcome") == "aborted"),
+                    "open_comparisons": len(compared - completed)}
     return report
 
 

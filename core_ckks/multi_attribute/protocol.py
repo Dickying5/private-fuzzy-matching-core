@@ -45,8 +45,8 @@ class MultiPublicSession:
     context_id: str
 
 
-def create_multi_client_session() -> MultiClientSession:
-    ctx = create_ckks_context()
+def create_multi_client_session(coeff_mod_bit_sizes=None) -> MultiClientSession:
+    ctx = create_ckks_context(coeff_mod_bit_sizes)
     ctx.generate_relin_keys()
     public_bytes = serialize_public_context(ctx)
     return MultiClientSession(ctx, public_bytes, sha256(public_bytes).hexdigest())
