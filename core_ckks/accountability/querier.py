@@ -18,7 +18,7 @@ from .identity import (ROLE_COMPLIANCE, ROLE_QUERIER, ROLE_RESPONDER, Institutio
                        TrustStore, envelope_digest)
 from .messages import (C_CASE, C_QUERY, C_TICKET, HANDLING_MARKER, T_AUTH1, T_AUTH2,
                        T_DISCLOSURE, T_PACKAGE, T_RECEIPT, T_REFUSAL, VERSION, MatchToken)
-from .translog import Cosigner, LogError, leaf_hash, verify_inclusion
+from .translog import Cosigner, LogError, leaf_hash, verify_checkpoint, verify_inclusion
 
 
 class ReceiptError(ValueError):
@@ -131,17 +131,37 @@ class AccountableQuerier:
             raise ReceiptError("receipt does not reference my authorization")
         if body.get("response_digest") != response_digest:
             raise ReceiptError("response bytes differ from what B signed for")
-        checkpoint = body["checkpoint"]
-        cp = checkpoint["body"]
+        checkpoint = body.get("checkpoint")
+        try:
+            cp = verify_checkpoint(self.trust, checkpoint, responder=self.agreement.responder,
+                                   log_id=self.cosigner.log_id)
+        except LogError as exc:
+            raise ReceiptError(f"receipt checkpoint: {exc}") from exc
         entries = body.get("entries") or []
         if not entries:
             raise ReceiptError("receipt lists no log entries")
+        logged = []
         for item in entries:
-            entry = item["entry"]
-            if entry.get("request_id") != record.request_id or leaf_hash(entry) != item["hash"]:
-                raise ReceiptError("receipt entry does not belong to this request")
-            if not verify_inclusion(entry["index"], cp["size"], item["hash"], item["proof"], cp["root"]):
-                raise ReceiptError("inclusion proof failed")
+            try:
+                entry = item["entry"]
+                if entry.get("request_id") != record.request_id or leaf_hash(entry) != item["hash"]:
+                    raise ReceiptError("receipt entry does not belong to this request")
+                if not verify_inclusion(entry["index"], cp["size"], item["hash"], item["proof"],
+                                        cp["root"]):
+                    raise ReceiptError("inclusion proof failed")
+            except (KeyError, TypeError, AttributeError) as exc:
+                raise ReceiptError("malformed receipt entry") from exc
+            logged.append(entry)
+        # The receipt must prove the two facts it exists for: B logged that it
+        # accepted this authorization, and that it issued these response bytes.
+        auth_digest = envelope_digest(auth)
+        if not any(e.get("event") == "authorization" and e.get("decision") == "accepted"
+                   and e.get("authorization_digest") == auth_digest for e in logged):
+            raise ReceiptError("receipt does not include the accepted authorization entry")
+        if not any(e.get("event") == "response" and e.get("decision") == "issued"
+                   and e.get("round") == round_ and e.get("authorization_digest") == auth_digest
+                   and e.get("response_digest") == response_digest for e in logged):
+            raise ReceiptError("receipt does not include the issued response entry")
         consistency = body.get("consistency") or {}
         if consistency.get("from_size") != self.cosigner.last_size:
             raise ReceiptError("consistency proof starts at the wrong size")
