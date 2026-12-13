@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 
 from .canonical import digest
+from .messages import OUTPUT_MODES
 
 EXAMPLE_LEGAL_BASES = ("AML_CDD", "SANCTIONS_SCREENING", "FRAUD_PREVENTION")
 EXAMPLE_PURPOSES = ("CUSTOMER_ONBOARDING", "TRANSACTION_MONITORING", "PERIODIC_REVIEW",
@@ -34,6 +35,13 @@ class DataSharingAgreement:
     retention_seconds: int = 5 * 365 * 24 * 3600
     # Plaintext re-check slack at disclosure: covers CKKS noise around tau.
     recheck_margin_milli: int = 5
+    # What A may see of Round 2. "masked_scores": one masked value per slot
+    # (PR #2 behaviour, slot tokens). "three_way": hit / gray / miss per lane
+    # only, via the garbled comparison (multi_attribute/threeway.py).
+    output_mode: str = "masked_scores"
+    # Three-way mode: compliance rescores in plaintext and returns at most this
+    # many records per disclosed lane, best first.
+    max_records_per_disclosure: int = 3
 
     def __post_init__(self) -> None:
         if not self.agreement_id or not self.querier or not self.responder:
@@ -49,6 +57,10 @@ class DataSharingAgreement:
                 raise ValueError(f"{name} must be positive")
         if not 0 <= self.recheck_margin_milli < 1000:
             raise ValueError("recheck_margin_milli must be in [0, 1000)")
+        if self.output_mode not in OUTPUT_MODES:
+            raise ValueError(f"output_mode must be one of {OUTPUT_MODES}")
+        if int(self.max_records_per_disclosure) <= 0:
+            raise ValueError("max_records_per_disclosure must be positive")
 
     @property
     def recheck_margin(self) -> float:

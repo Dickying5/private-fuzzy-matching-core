@@ -17,7 +17,8 @@ from .canonical import commit, new_id, new_salt, sha256_hex
 from .identity import (ROLE_COMPLIANCE, ROLE_QUERIER, ROLE_RESPONDER, InstitutionKey, SignatureError,
                        TrustStore, envelope_digest)
 from .messages import (C_CASE, C_QUERY, C_TICKET, HANDLING_MARKER, T_AUTH1, T_AUTH2,
-                       T_DISCLOSURE, T_PACKAGE, T_RECEIPT, T_REFUSAL, VERSION, MatchToken)
+                       T_COMPLETION, T_DISCLOSURE, T_PACKAGE, T_RECEIPT, T_REFUSAL, VERSION,
+                       BucketToken, MatchToken)
 from .translog import Cosigner, LogError, leaf_hash, verify_inclusion
 
 
@@ -39,6 +40,7 @@ class QueryRecord:
     round2: dict[str, Any] | None = field(default=None, repr=False)
     receipts: list[dict[str, Any]] = field(default_factory=list, repr=False)
     probes: int | None = None
+    completion: dict[str, Any] | None = field(default=None, repr=False)   # three-way output
 
 
 class AccountableQuerier:
@@ -107,6 +109,28 @@ class AccountableQuerier:
         record.probes = int(probes)
         return record.round2
 
+    # ------------------------------------------------- three-way completion
+    def complete_comparison(self, request_id: str, *, ok: bool, ok_label: bytes | None) -> dict[str, Any]:
+        """Signed statement that the comparison ran, with the ``ok`` output label
+        as proof; ``ok=False`` reports that it aborted (logged by B)."""
+
+        record = self.records[request_id]
+        if record.round2 is None or record.completion is not None:
+            raise ValueError("no comparison to complete for this request")
+        if ok and (not isinstance(ok_label, (bytes, bytearray)) or len(ok_label) != 16):
+            raise ValueError("an ok completion needs the 16-byte ok label")
+        now = int(self.clock())
+        body = {
+            "type": T_COMPLETION, "version": VERSION, "agreement": self.agreement.digest,
+            "requester": self.key.institution, "responder": self.agreement.responder,
+            "request_id": request_id, "issued_at": now,
+            "expires_at": now + self.agreement.authorization_ttl_seconds,
+            "outcome": "ok" if ok else "aborted", "ok_label": bytes(ok_label).hex() if ok else "",
+            "known_log_size": self.cosigner.last_size,
+        }
+        record.completion = self.key.sign(body)
+        return record.completion
+
     # -------------------------------------------------------------- receipts
     def accept_receipt(self, receipt: dict[str, Any], *, round_: int,
                        response_digest: str) -> dict[str, Any]:
@@ -124,7 +148,7 @@ class AccountableQuerier:
         record = self.records.get(body.get("request_id"))
         if record is None:
             raise ReceiptError("receipt for an unknown request")
-        auth = record.authorization if round_ == 1 else record.round2
+        auth = {1: record.authorization, 2: record.round2, 3: record.completion}.get(round_)
         if auth is None or body.get("round") != round_:
             raise ReceiptError("receipt for the wrong round")
         if body.get("authorization_digest") != envelope_digest(auth):
@@ -155,7 +179,7 @@ class AccountableQuerier:
         return cosignature
 
     # ------------------------------------------------------------ disclosure
-    def disclosure_request(self, token: MatchToken, *, instrument_kind: str,
+    def disclosure_request(self, token: MatchToken | BucketToken, *, instrument_kind: str,
                            instrument_ref: str, requested_fields: Sequence[str]) -> dict[str, Any]:
         record = self.records[token.request_id]
         if not 0 <= token.lane < record.real_lanes:

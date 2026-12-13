@@ -237,7 +237,7 @@ query opening). That is inherent: a formal request has to name its subject.
 
 | Gap | Status |
 | :--- | :--- |
-| A still decrypts masked magnitudes `m·(score − τ)` | unchanged; the 1-bit output needs a different protocol (see QUERIER_HARDENING section 4) |
+| A still decrypts masked magnitudes `m·(score − τ)` | fixed by the three-way mode (`output_mode="three_way"`), see `docs/THREE_WAY_OUTPUT.md` |
 | Hit decisions are derived from decryptions | A sends B indices of hit slots in a disclosure request. Against a **malicious** B that crafts Round 2 values near A's decision threshold, whether A files a request leaks a bit about decryption noise. Mitigation here: A uses a fresh CKKS key per batch (enforced by the adapter, and B refuses a reused context id), and disclosure requests are rare, human-initiated and logged. Not a proof |
 | Malicious B (wrong or incomplete answers) | receipts make B's responses attributable, but A still cannot verify that B scanned its whole database (review item 2) |
 | Timing and volume metadata | see 3.3 |

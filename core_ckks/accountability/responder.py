@@ -18,12 +18,15 @@ from .canonical import StreamDigest, sha256_hex
 from .escrow import seal, sealed_digest
 from .identity import (ROLE_QUERIER, ROLE_RESPONDER, InstitutionKey, SignatureError,
                        TrustStore, envelope_digest)
-from .messages import (AUTH1_FIELDS, AUTH2_FIELDS, C_TICKET, D_RESPONSE1, D_RESPONSE2,
-                       D_ROUND1, D_ROUND2_MATCH, D_ROUND2_SELECT, T_AUTH1, T_AUTH2, T_RECEIPT,
-                       VERSION, AuthorizationError, is_nonneg_int)
+from twopc.labels import label_digest
+
+from .messages import (AUTH1_FIELDS, AUTH2_FIELDS, C_TICKET, COMPLETION_FIELDS, D_RESPONSE1,
+                       D_RESPONSE2, D_ROUND1, D_ROUND2_MATCH, D_ROUND2_SELECT, T_AUTH1, T_AUTH2,
+                       T_COMPLETION, T_RECEIPT, VERSION, AuthorizationError, is_nonneg_int)
 from .translog import TransparencyLog
 
 ESCROW_AAD_TYPE = "match_escrow_aad"
+LABEL_ESCROW_AAD_TYPE = "bucket_escrow_aad"
 
 
 @dataclass
@@ -37,6 +40,12 @@ class RequestEvidence:
     escrow_digest: str | None = None
     receipts: list[dict[str, Any]] = field(default_factory=list)
     cosignatures: list[dict[str, Any]] = field(default_factory=list)
+    # Three-way output only.
+    label_escrow: dict[str, Any] | None = field(default=None, repr=False)
+    label_escrow_digest: str | None = None
+    ok_digest: str | None = None          # B's own check of A's completion proof
+    garbled_digest: str | None = None
+    completion: dict[str, Any] | None = None
 
     @property
     def body(self) -> dict[str, Any]:
@@ -210,10 +219,78 @@ class AccountableResponder:
         entries.append(self.log.append(
             "response", decision="issued", request_id=rid, round=2, authorization_digest=auth_digest,
             response_digest=out_digest.hexdigest(), response_count=out_digest.count))
-        evidence.state = "complete"
+        # Three-way output: the request completes only once A has run the
+        # comparison and proved it (``comparison`` then ``complete``).
+        evidence.state = "comparing" if self.agreement.output_mode == "three_way" else "complete"
         receipt = self._receipt(rid, 2, auth_digest, out_digest.hexdigest(), entries,
                                 body["known_log_size"])
         return response, receipt
+
+    # ----------------------------------------------------- three-way output
+    def comparison(self, request_id: str, *, garbled_digest: str, hit_digests: list[str],
+                   gray_digests: list[str], ok_digest: str, thresholds_micro: dict[str, int]) -> None:
+        """Commit to the garbled comparison before its tables are sent to A.
+
+        Seals the digests of every lane's '1' output labels to compliance (so
+        only compliance can check a bucket token) and logs the commitment, the
+        digest of the garbled payload and the thresholds used.
+        """
+
+        evidence = self.evidence.get(request_id)
+        if self.agreement.output_mode != "three_way":
+            raise ValueError("the agreement does not use three-way output")
+        if evidence is None or evidence.state != "comparing":
+            raise ValueError("no Round 2 waiting for its comparison")
+        lanes = evidence.body["lanes"]
+        if len(hit_digests) != lanes or len(gray_digests) != lanes:
+            raise ValueError("one hit and one gray digest per lane are required")
+        if set(thresholds_micro) != {"tau_lo_micro", "tau_hi_micro"} or not (
+                0 < thresholds_micro["tau_lo_micro"] <= thresholds_micro["tau_hi_micro"] <= 1_000_000):
+            raise ValueError("malformed thresholds")
+        round2_digest = envelope_digest(evidence.round2)
+        payload = {"type": "bucket_escrow", "request_id": request_id, "hit": list(hit_digests),
+                   "gray": list(gray_digests)}
+        aad = {"type": LABEL_ESCROW_AAD_TYPE, "request_id": request_id,
+               "authorization_digest": round2_digest}
+        evidence.label_escrow = seal(self.escrow_public, payload, aad)
+        evidence.label_escrow_digest = sealed_digest(evidence.label_escrow)
+        evidence.ok_digest, evidence.garbled_digest = ok_digest, garbled_digest
+        self.log.append("comparison", decision="issued", request_id=request_id,
+                        authorization_digest=round2_digest, garbled_digest=garbled_digest,
+                        label_escrow_digest=evidence.label_escrow_digest, **thresholds_micro)
+        evidence.state = "awaiting_completion"
+
+    def complete(self, completion: dict[str, Any]) -> dict[str, Any]:
+        """Accept A's signed completion. ``ok`` needs the circuit's ok label.
+
+        An ``aborted`` completion (A's inputs failed the circuit's checks) is
+        logged as such and blocks every disclosure for the request.
+        """
+
+        body = self._verify_common(completion, T_COMPLETION, COMPLETION_FIELDS, "completion")
+        rid = body["request_id"]
+        evidence = self.evidence.get(rid)
+        if evidence is None or evidence.state != "awaiting_completion":
+            self._refuse(completion, "completion", "NO_OPEN_COMPARISON", rid)
+        outcome, label = body["outcome"], body["ok_label"]
+        if outcome == "ok":
+            try:
+                valid = label_digest("ok", 0, bytes.fromhex(label)) == evidence.ok_digest
+            except (TypeError, ValueError):
+                valid = False
+            if not valid:
+                self._refuse(completion, "completion", "BAD_COMPLETION_PROOF", rid)
+        elif outcome != "aborted" or label != "":
+            self._refuse(completion, "completion", "MALFORMED", rid)
+        evidence.completion = completion
+        evidence.state = "complete" if outcome == "ok" else "aborted"
+        digest_ = envelope_digest(completion)
+        entry = self.log.append("completion", decision="accepted", request_id=rid, outcome=outcome,
+                                completion_digest=digest_)
+        comparison = [e["index"] for e in self.log.entries()
+                      if e.get("request_id") == rid and e.get("event") == "comparison"]
+        entries = [self._entry(i) for i in comparison + [entry["index"]]]
+        return self._receipt(rid, 3, digest_, evidence.garbled_digest, entries, body["known_log_size"])
 
     # -------------------------------------------------------------- receipts
     def _entry(self, index: int) -> dict[str, Any]:

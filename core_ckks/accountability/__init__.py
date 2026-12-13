@@ -12,14 +12,15 @@ from .disclosure import DisclosureDesk, HitVerifier
 from .escrow import EscrowKey
 from .identity import (ROLE_COMPLIANCE, ROLE_QUERIER, ROLE_RESPONDER, ROLE_WITNESS,
                        InstitutionKey, SignatureError, TrustStore, envelope_digest)
-from .messages import AuthorizationError, MatchToken
+from .messages import AuthorizationError, BucketToken, MatchToken
 from .querier import AccountableQuerier, QueryRecord, ReceiptError, verify_opening
 from .responder import AccountableResponder, RequestEvidence
 from .translog import (Cosigner, EquivocationError, LogError, TransparencyLog,
                        verify_consistency, verify_inclusion)
 
 __all__ = [
-    "AccountableQuerier", "AccountableResponder", "AuditReport", "AuthorizationError", "Cosigner",
+    "AccountableQuerier", "AccountableResponder", "AuditReport", "AuthorizationError", "BucketToken",
+    "Cosigner",
     "DataSharingAgreement", "DisclosureDesk", "EquivocationError", "EscrowKey", "HitVerifier",
     "InstitutionKey", "LogError", "MatchToken", "QueryRecord", "ROLE_COMPLIANCE", "ROLE_QUERIER",
     "ROLE_RESPONDER", "ROLE_WITNESS", "ReceiptError", "RequestEvidence", "SignatureError",
