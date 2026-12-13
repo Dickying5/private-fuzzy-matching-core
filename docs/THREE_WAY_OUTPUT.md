@@ -8,6 +8,13 @@ hardened protocol (`docs/QUERIER_HARDENING.md`) and the accountability chain
 `run_accountable_threeway_batch` in `multi_attribute/accountable.py`. Tests:
 `tests/test_threeway.py`. Benchmark: `scripts/bench_three_way.py`.
 
+> **Reference only, not for production.** The garbled circuit, oblivious
+> transfer and masking in `core_ckks/twopc/` were written for this repository
+> and have had no independent security review. Review found and fixed one
+> leak of the MAC key (unmasked padding slots, section 2), and the statistical
+> hiding margins are below the usual 40 bits (section 7). Use this to evaluate
+> the design, not to screen real customers.
+
 Scenario: regulated institutions screening customers or counterparties against
 each other's records for AML and sanctions purposes, where a missed true match
 costs far more than an alert that an analyst clears.
@@ -55,7 +62,11 @@ masks, so slot `i` holds `y_i = score_i − τ_hi + check_i`.
    * MAC check: `|c − β − α·d| < 2^-4` in 34-bit arithmetic.
    Then `hit` and `ge` are ORed over the lane's `probes × max_size` slots, all
    checks are ANDed over the whole batch into `ok`, and the outputs are
-   `hit ∧ ok`, `ge ∧ ok`, `ok`. Padding columns are not compared.
+   `hit ∧ ok`, `ge ∧ ok`, `ok`. Padding columns are not compared, but A
+   still decrypts them, so B fills them with fresh `r` and `β` of the same
+   size. Left unmasked, the `c` tile there holds `α·(check − τ_hi)` and gives
+   A the MAC key, and with it the distance oracle the MAC exists to stop
+   (`test_padding_slots_of_the_mac_share_are_masked`).
 3. **Completion.** A decodes three bits per lane and keeps the output labels.
    It sends a signed completion with the `ok` label (or a signed "aborted").
    B checks the label against the digest it kept and logs the outcome.
@@ -200,8 +211,11 @@ and its hits equal the hardened path's hits at τ_hi.
 | :--- | :--- |
 | Round 1 ranking | A still sees a masked ranking of centroids per query; unchanged from the hardened path |
 | Malicious B | B is semi-honest. A malicious B could garble a different circuit or mount selective failure on A's input labels, learning about A's bits. Authenticated garbling or dual execution would close this |
-| Production 2PC library | Reference GC/OT here; replace with EMP-toolkit (install needs the operators' approval) |
+| Production 2PC library | Reference GC/OT here, not for production; replace with an audited library such as EMP-toolkit (install needs the operators' approval) |
 | Adaptive valid-looking queries | Still bounded only by the budget, as before; A now gets three outcomes per query instead of slot values, which slows hill-climbing sharply |
 | Small MAC shifts | A shift of `t` succeeds with probability about `2.4e-4 / t`; tiny shifts are likely to pass but move the threshold by tiny amounts. Every failure aborts and is logged |
 | Gray-zone disclosure policy | Gray-zone records are less likely matches; the agreement caps them per lane, and a stricter deployment could require a different instrument for gray tokens |
 | CKKS noise as a side channel | B's evaluation noise is not flooded; same as the existing paths |
+| Statistical hiding below 40 bits | Masks are uniform with `|r|, |β| < 2^32`. Per slot, `a` hides `|y| < 4` to about 2^-31 statistical distance and `c` hides `|α·y| < 2^12` to about 2^-21. Over a batch of a few thousand slots the bound on `c` is only about 2^-9. Larger masks need a longer CKKS chain or a different packing; until then this is a known weakness, not a proof |
+| Slots past the active layout | TenSEAL encrypts a vector into all 4096 slots, but plaintext additions reach only the vector's own length, so slots past the tile layout get no `r` or `β`. Measured values there were dominated by encoding noise and showed neither `y` nor `α`, but that is an observation, not a bound. Closing it needs slot-level control below TenSEAL's Python API (SEAL directly, or explicit masking of every slot) |
+| Independent review | The GC, OT and HE-to-GC conversion need a review by someone other than the author before any production use |

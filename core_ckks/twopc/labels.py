@@ -1,5 +1,7 @@
 """Digests of garbled-circuit output labels (no numpy: shared with ``accountability``).
 
+Reference implementation, not for production: see ``twopc/__init__.py``.
+
 A party that evaluated the circuit holds one label per output wire; the label
 for value 1 is unguessable without having evaluated to 1. B commits to the
 digest of every '1' label at garbling time (sealed to its compliance unit), so

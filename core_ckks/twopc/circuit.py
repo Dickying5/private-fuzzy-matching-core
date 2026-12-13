@@ -1,5 +1,7 @@
 """Vectorized Boolean circuits with three interchangeable backends.
 
+Reference implementation, not for production: see ``twopc/__init__.py``.
+
 A circuit is ordinary Python code over *wires*; the same code runs on
 
 * ``PlainBackend``     - cleartext bits (reference and tests),

@@ -1,5 +1,7 @@
 """1-out-of-2 oblivious transfer for 128-bit messages.
 
+Reference implementation, not for production: see ``twopc/__init__.py``.
+
 * Base OT: Chou-Orlandi "simplest OT" (LATINCRYPT 2015) in the RFC 3526
   3072-bit MODP group (prime-order subgroup of order q = (p-1)/2, generator
   2), 256-bit exponents. 128 base OTs per session.

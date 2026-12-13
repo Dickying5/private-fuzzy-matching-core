@@ -221,6 +221,40 @@ def test_threeway_batch_matches_plaintext_buckets(db):
     assert {"hit", "gray", "miss"} <= {r.bucket for r in out["runs"]}
 
 
+def test_padding_slots_of_the_mac_share_are_masked(db, monkeypatch):
+    # Slots past max_size are not compared, but A decrypts them. Unmasked, the
+    # c tile would hold alpha * (check - tau_hi) there and give A the MAC key.
+    import tenseal as ts
+    from hardening import BudgetPolicy, QueryGuard
+    from multi_attribute import threeway as T
+    records, artifacts = db
+    seen = {}
+    make_session, round2 = T.create_threeway_client_session, T.threeway_round2
+
+    def spy_session():
+        seen["session"] = make_session()
+        return seen["session"]
+
+    def spy_round2(request, *args, **kwargs):
+        seen["layout"] = request.layout
+        seen["shares"], garbler = round2(request, *args, **kwargs)
+        return seen["shares"], garbler
+
+    monkeypatch.setattr(T, "create_threeway_client_session", spy_session)
+    monkeypatch.setattr(T, "threeway_round2", spy_round2)
+    guard = QueryGuard(BudgetPolicy(max_queries_per_window=1000, max_lanes_per_request=64,
+                                    max_probes=4))
+    T.run_threeway_batch(_queries(records), artifacts=artifacts, guard=guard, principal="a",
+                         thresholds=T.ThreeWayThresholds(0.6, 0.8), probes=3)
+    layout, shares = seen["layout"], seen["shares"]
+    width, tiles = layout.tile_width, len(shares) // 2
+    valid = artifacts.max_size - (tiles - 1) * width
+    assert 0 < valid < width                         # the layout has padding slots to check
+    last_c = np.asarray(ts.ckks_vector_from(seen["session"].secret_context, shares[-1]).decrypt())
+    pad = last_c[: layout.batch_size * width].reshape(layout.batch_size, width)[:, valid:]
+    assert np.median(np.abs(pad)) > 1e6              # masked, not alpha * (check - tau_hi)
+
+
 def _world(records, artifacts):
     from accountability import (AccountableQuerier, AccountableResponder, DataSharingAgreement,
                                 DisclosureDesk, EscrowKey, InstitutionKey, TransparencyLog, TrustStore)

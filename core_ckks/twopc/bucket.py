@@ -1,5 +1,7 @@
 """Three-way bucket comparison: A learns hit / gray / miss per lane, nothing else.
 
+Reference implementation, not for production: see ``twopc/__init__.py``.
+
 Inputs (per Round 2 output slot i, fixed point with ``frac_bits`` fraction bits):
 
 * A (evaluator) holds the decryptions  a_i = y_i + r_i  and  c_i = alpha*y_i + beta_i,
@@ -78,6 +80,16 @@ class BucketParams:
 
     def mac_hiding_bits(self, y_bound: float = 1.5) -> float:
         return self.mask_log2 + 1 - math.log2(2 * y_bound * (1 << self.alpha_bits))
+
+
+def _uniform_fixed(count: int, params: BucketParams) -> np.ndarray:
+    """Uniform fixed-point masks in [-2^(mask_log2+frac_bits), 2^(mask_log2+frac_bits)), CSPRNG.
+
+    The range is a power of two, so masking random 64-bit words is unbiased.
+    """
+    bits = params.mask_log2 + params.frac_bits + 1
+    words = np.frombuffer(os.urandom(8 * int(count)), dtype=np.uint64)
+    return (words & np.uint64((1 << bits) - 1)).astype(np.int64) - np.int64(1 << (bits - 1))
 
 
 def _bits(values: np.ndarray, width: int) -> np.ndarray:
@@ -167,9 +179,8 @@ class BucketGarbler:
         self.params = params
         self.lanes, self.per_lane = lanes, per_lane
         self.n = lanes * per_lane
-        bound = 1 << (params.mask_log2 + params.frac_bits)
-        self._r = np.asarray([secrets.randbelow(2 * bound) - bound for _ in range(self.n)], dtype=np.int64)
-        self._beta = np.asarray([secrets.randbelow(2 * bound) - bound for _ in range(self.n)], dtype=np.int64)
+        self._r = _uniform_fixed(self.n, params)
+        self._beta = _uniform_fixed(self.n, params)
         self._alpha = (1 << (params.alpha_bits - 1)) + secrets.randbelow(1 << (params.alpha_bits - 1))
         self._gap = params.to_fixed(gap)
         self._a_zero = None
@@ -179,6 +190,17 @@ class BucketGarbler:
         """(r, beta, alpha) as exact floats for the CKKS layer, slot order."""
         s = self.params.scale
         return self._r / s, self._beta / s, self._alpha
+
+    def filler_masks(self, count: int) -> tuple[np.ndarray, np.ndarray]:
+        """Fresh (r, beta) for ciphertext slots that are not compared (padding).
+
+        Same distribution as the real masks, never used in the circuit. Every
+        slot A can decrypt must be masked: an unmasked padding slot of the
+        ``c`` ciphertext holds ``alpha * (check - tau_hi)`` and gives A the MAC
+        key alpha, which turns the comparison back into a distance oracle.
+        """
+        s = self.params.scale
+        return _uniform_fixed(count, self.params) / s, _uniform_fixed(count, self.params) / s
 
     def garble(self) -> tuple[GarbledBatch, EscrowLabels]:
         p = self.params

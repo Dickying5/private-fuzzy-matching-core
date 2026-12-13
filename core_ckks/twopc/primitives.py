@@ -1,5 +1,7 @@
 """Vectorized symmetric primitives for the garbled-circuit and OT layer.
 
+Reference implementation, not for production: see ``twopc/__init__.py``.
+
 Blocks are 128-bit values stored as ``uint64`` arrays of shape ``(..., 2)``
 (little-endian words). All randomness comes from the OS CSPRNG.
 

@@ -1,5 +1,8 @@
 """Three-way output for the hardened batched path: hit / gray zone / miss per lane.
 
+Reference implementation, not for production: see ``twopc/__init__.py`` and
+the open items in docs/THREE_WAY_OUTPUT.md.
+
 The hardened protocol (``hardened.py``) lets the querier A decrypt one masked
 value ``m * (score - tau) + check`` per Round 2 slot. Its sign is the
 decision, but A also sees every slot's magnitude up to the mask, and so learns
@@ -141,8 +144,13 @@ def threeway_round2(request: batched.FeatureStream, selectors: batched.FeatureSt
         r_plain, b_plain = np.zeros((rows, width)), np.zeros((rows, width))
         r_plain[:, :valid] = r[:, start:start + valid]
         b_plain[:, :valid] = beta[:, start:start + valid]
-        # Slots past max_size are padding: they hold only A's own check terms
-        # minus tau and are not compared, so they get no mask.
+        # Slots past max_size are padding and are not compared, but A can still
+        # decrypt them. Unmasked, the c tile would show alpha * (check - tau_hi)
+        # there, i.e. the MAC key. Give them fresh masks of the same size.
+        if valid < width:
+            pad_r, pad_b = garbler.filler_masks(rows * (width - valid))
+            r_plain[:, valid:] = pad_r.reshape(rows, width - valid)
+            b_plain[:, valid:] = pad_b.reshape(rows, width - valid)
         a_out.append((y + r_plain.reshape(-1).tolist()).serialize())
         c_out.append((_times_int(y, alpha) + b_plain.reshape(-1).tolist()).serialize())
     del r, beta, alpha
