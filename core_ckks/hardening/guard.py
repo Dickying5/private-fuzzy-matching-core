@@ -20,6 +20,11 @@ What the guard enforces (all checks happen BEFORE any homomorphic work):
   the previous one, so deleting or editing an entry is detectable with
   :func:`verify_audit_chain`.
 
+State: budget counters and live tickets are held in memory only. A restart
+resets every principal's budget; a deployment must persist the counters or
+rebuild them from the audit log, and must not run several independent guards
+for one database.
+
 What it does NOT do: authenticate the principal. ``principal`` must come from
 the deployment's own authentication (mTLS identity, API key owner, ...). If a
 querier can mint new principals freely, the budget is per-identity only.

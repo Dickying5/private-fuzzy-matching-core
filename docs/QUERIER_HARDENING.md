@@ -180,6 +180,8 @@ do not help an honest querier's privacy or results, only speed.
 | Ranking and score-shape leakage in Round 1 | Order is needed for top-p | Calibrated noise on Round 1 (DP-style), trading cluster recall |
 | Track B malicious Bob | Semi-honest Yao/ABY, no input consistency across chunks | Malicious-secure 2PC (authenticated garbling) or at least the in-circuit check below |
 | Identity / Sybil | Budget is per principal | Deployment authentication and onboarding |
+| Budget state across restarts | `QueryGuard` keeps window counts, lifetime counts and live tickets in memory; the audit log is persisted but is not replayed into the counters, so a restart resets every budget | Persist the counters (or rebuild them from the audit log at start-up) and run one guard per database holder, not one per process |
+| Circuit privacy of CKKS results | TenSEAL applies no noise flooding: A holds the secret key and can decode the full decryption error, which depends on B's plaintext operands (centroids, records, masks). The masks hide slot values, not that error | Noise flooding / ciphertext sanitization before returning results (needs a lower-level HE API than TenSEAL's Python layer), with parameters re-checked for the extra noise |
 
 ## 5. Track B: in-circuit input check (design, not implemented)
 
