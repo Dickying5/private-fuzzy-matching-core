@@ -4,3 +4,4 @@ tenseal>=0.3.16
 pandas>=2.0
 anyascii==0.3.3
 scipy>=1.10
+cryptography>=42

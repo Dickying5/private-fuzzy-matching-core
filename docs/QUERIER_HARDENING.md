@@ -219,10 +219,14 @@ The gray-zone global abort (review item 2) is unchanged by this work.
   original experiment repository and cannot be reproduced here: the datasets
   are not included.
 
+* Accountability (signed, case-bound queries; verifiable log; disclosure after a
+  hit) is in `docs/ACCOUNTABILITY_AND_DISCLOSURE.md`. With it, `QueryGuard`
+  writes to the transparency log and its principal is the verified signer.
+
 ## 7. Running the tests
 
 ```
-pip install -r core_ckks/requirements.txt scipy pytest
+pip install -r core_ckks/requirements.txt scipy pytest   # includes cryptography
 python -m pytest -q tests
 python scripts/bench_querier_hardening.py --records 1000 --queries 20 --probes 3
 ```
