@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="970" viewBox="0 0 1240 970">
+<defs></defs>
+<rect width="1240" height="970" rx="16" fill="#ffffff"/>
+<text x="40" y="52" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#0f172a" font-weight="800" text-anchor="start">Results at a glance</text>
+<text x="40" y="80" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#475569" font-weight="400" text-anchor="start">Setups and raw tables are in the docs named under each panel. Benchmark or synthetic data, not production traffic.</text>
+<rect x="40" y="110" width="570" height="400" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="60" y="140" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="start">a · Single-attribute fuzzy names (RLdata10000)</text>
+<text x="60" y="160" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">Online latency, seconds, 200 queries per row.</text>
+<text x="60" y="177" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">Fuzzy top-1 F1: PSI 0.822 vs CKKS 0.781 (traffic 300 vs 172 MB).</text>
+<text x="60" y="494" font-family="'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="start">docs/EXPLORATION_BRANCHES.md  (branch 6)</text>
+<text x="255" y="230.33333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">CKKS  fuzzy, top-1</text>
+<rect x="265" y="213.83333333333334" width="54.111" height="24" rx="4" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="327.111" y="230.33333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">169.8 s</text>
+<text x="255" y="274.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">PSI  fuzzy, top-1</text>
+<rect x="265" y="257.5" width="2.454375" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="275.454375" y="274.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">7.7 s</text>
+<text x="255" y="317.66666666666663" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">CKKS  fuzzy, top-3</text>
+<rect x="265" y="301.16666666666663" width="227.249625" height="24" rx="4" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="500.24962500000004" y="317.66666666666663" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">712.9 s</text>
+<text x="255" y="361.3333333333333" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">PSI  fuzzy, top-3</text>
+<rect x="265" y="344.8333333333333" width="2.3141249999999998" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="275.314125" y="361.3333333333333" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">7.3 s</text>
+<text x="255" y="404.99999999999994" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">CKKS  exact, top-1</text>
+<rect x="265" y="388.49999999999994" width="67.67699999999999" height="24" rx="4" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="340.677" y="404.99999999999994" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">212.3 s</text>
+<text x="255" y="448.66666666666663" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">PSI  exact, top-1</text>
+<rect x="265" y="432.16666666666663" width="2.4798750000000003" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="275.479875" y="448.66666666666663" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">7.8 s</text>
+<rect x="630" y="110" width="570" height="400" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="650" y="140" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="start">b · 4-attribute weighted PSI, 10K multilingual</text>
+<text x="650" y="160" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">200 queries (160 pos / 40 neg), real 2PC run.</text>
+<text x="650" y="177" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">200/200 parity with plaintext Q16 full scan.</text>
+<text x="650" y="494" font-family="'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="start">docs/EXPLORATION_BRANCHES.md  (branch 7)</text>
+<text x="845" y="230.33333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">precision</text>
+<rect x="855" y="213.83333333333334" width="231.8181818181818" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="1094.8181818181818" y="230.33333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">100.00%</text>
+<text x="845" y="274.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">recall</text>
+<rect x="855" y="257.5" width="195.6081818181818" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="1058.6081818181817" y="274.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">84.38%</text>
+<text x="845" y="317.66666666666663" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">F1</text>
+<rect x="855" y="301.16666666666663" width="212.18318181818182" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="1075.1831818181818" y="317.66666666666663" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">91.53%</text>
+<text x="845" y="361.3333333333333" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">precision + aliases</text>
+<rect x="855" y="344.8333333333333" width="231.8181818181818" height="24" rx="4" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="1094.8181818181818" y="361.3333333333333" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">100.00%</text>
+<text x="845" y="404.99999999999994" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">recall + aliases</text>
+<rect x="855" y="388.49999999999994" width="199.9431818181818" height="24" rx="4" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="1062.9431818181818" y="404.99999999999994" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">86.25%</text>
+<text x="845" y="448.66666666666663" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">F1 + aliases</text>
+<rect x="855" y="432.16666666666663" width="214.71" height="24" rx="4" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="1077.71" y="448.66666666666663" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">92.62%</text>
+<rect x="40" y="530" width="570" height="400" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="60" y="560" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="start">c · Price of querier hardening (synthetic)</text>
+<text x="60" y="580" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">4,000 records, k = 63, 20 queries, top-3. Seconds.</text>
+<text x="60" y="597" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">Decisions identical to legacy in every row.</text>
+<text x="60" y="914" font-family="'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="start">docs/QUERIER_HARDENING.md §3.4  ·  scripts/bench_querier_hardening.py</text>
+<text x="255" y="650.3333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">legacy (attackable)</text>
+<rect x="265" y="633.8333333333334" width="71.4" height="24" rx="4" fill="#dc2626" stroke="#dc2626" stroke-width="0"/>
+<text x="344.4" y="650.3333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">35.0 s</text>
+<text x="255" y="694.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">hardened, per query</text>
+<rect x="265" y="677.5" width="221.748" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="494.748" y="694.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">108.7 s</text>
+<text x="255" y="737.6666666666667" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">10 shuffle groups</text>
+<rect x="265" y="721.1666666666667" width="193.392" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="466.392" y="737.6666666666667" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">94.8 s</text>
+<text x="255" y="781.3333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">4 shuffle groups</text>
+<rect x="265" y="764.8333333333334" width="129.54" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="402.53999999999996" y="781.3333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">63.5 s</text>
+<text x="255" y="825.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">2 shuffle groups</text>
+<rect x="265" y="808.5" width="92.208" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="365.20799999999997" y="825.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">45.2 s</text>
+<text x="255" y="868.6666666666666" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">1 shuffle group</text>
+<rect x="265" y="852.1666666666666" width="69.972" height="24" rx="4" fill="#d97706" stroke="#d97706" stroke-width="0"/>
+<text x="342.972" y="868.6666666666666" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">34.3 s</text>
+<rect x="630" y="530" width="570" height="400" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="650" y="560" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="start">d · True matches never scored (synthetic, 10K)</text>
+<text x="650" y="580" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">Candidate-stage loss before any threshold.</text>
+<text x="650" y="597" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">Why keyed PSI lookup became the mainline.</text>
+<text x="650" y="914" font-family="'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="start">docs/TRACK_COMPARISON.md  (branch compare-tracks)</text>
+<text x="845" y="650.3333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">CKKS top-3 clusters</text>
+<rect x="855" y="633.8333333333334" width="197.04545454545453" height="24" rx="4" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="1060.0454545454545" y="650.3333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">17%</text>
+<text x="845" y="694.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">CKKS top-10 clusters</text>
+<rect x="855" y="677.5" width="156.47727272727272" height="24" rx="4" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="1019.4772727272727" y="694.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">13.5%</text>
+<text x="845" y="737.6666666666667" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">CKKS top-20 clusters</text>
+<rect x="855" y="721.1666666666667" width="118.22727272727273" height="24" rx="4" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="981.2272727272727" y="737.6666666666667" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">10.2%</text>
+<text x="845" y="781.3333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">PSI exact-DOB blocking</text>
+<rect x="855" y="764.8333333333334" width="223.70454545454547" height="24" rx="4" fill="#d97706" stroke="#d97706" stroke-width="0"/>
+<text x="1086.7045454545455" y="781.3333333333334" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">19.3%</text>
+<text x="845" y="825.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">PSI name LSH 25x2 + DOB</text>
+<rect x="855" y="808.5" width="3.825" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="866.825" y="825.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">0.33%</text>
+<text x="845" y="868.6666666666666" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="end">PSI name LSH 16x3 + DOB</text>
+<rect x="855" y="852.1666666666666" width="2" height="24" rx="4" fill="#059669" stroke="#059669" stroke-width="0"/>
+<text x="865" y="868.6666666666666" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="700" text-anchor="start">0.17%</text>
+</svg>

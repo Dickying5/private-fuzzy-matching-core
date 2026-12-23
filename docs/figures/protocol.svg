@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="960" viewBox="0 0 1240 960">
+<defs><marker id="ah-059669" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#059669"/></marker><marker id="ah-2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker><marker id="ah-7c3aed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker><marker id="ah-d97706" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker></defs>
+<rect width="1240" height="960" rx="16" fill="#ffffff"/>
+<text x="40" y="52" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#0f172a" font-weight="800" text-anchor="start">Hardened, accountable CKKS batch (as merged in PRs #1 and #2)</text>
+<text x="40" y="80" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#475569" font-weight="400" text-anchor="start">Every arrow is signed or committed. Querier-side deviations turn into random-sign noise or a refused request.</text>
+<rect x="45" y="105" width="210" height="54" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="150" y="128" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle">Bank A</text>
+<text x="150" y="147" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">querier</text>
+<line x1="150" y1="160" x2="150" y2="930" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<rect x="415" y="105" width="210" height="54" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+<text x="520" y="128" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle">B matching service</text>
+<text x="520" y="147" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">QueryGuard + responder</text>
+<line x1="520" y1="160" x2="520" y2="930" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<rect x="725" y="105" width="210" height="54" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="830" y="128" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle">B transparency log</text>
+<text x="830" y="147" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">Merkle, RFC 6962</text>
+<line x1="830" y1="160" x2="830" y2="930" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<rect x="985" y="105" width="210" height="54" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+<text x="1090" y="128" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="middle">B compliance</text>
+<text x="1090" y="147" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">escrow + desk</text>
+<line x1="1090" y1="160" x2="1090" y2="930" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 5"/>
+<line x1="150" y1="196" x2="512" y2="196" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ah-2563eb)"/>
+<circle cx="148" cy="196" r="11" fill="#2563eb"/>
+<text x="148" y="200.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="174" y="187" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#0f172a" font-weight="600" text-anchor="start">QueryAuthorization (Ed25519) + Round 1 ciphertexts</text>
+<text x="174" y="216" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">agreement digest, legal basis, purpose, H(case), H(query) per lane, payload digest</text>
+<rect x="355.0" y="244" width="330" height="50" rx="8" fill="#f8fafc" stroke="#64748b" stroke-width="1"/>
+<text x="367.0" y="262" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="start">verify signature, agreement, freshness, lane count</text>
+<text x="367.0" y="280" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="start">QueryGuard: per-principal budget, audit</text>
+<line x1="520" y1="328" x2="822" y2="328" stroke="#7c3aed" stroke-width="1.8" marker-end="url(#ah-7c3aed)"/>
+<circle cx="518" cy="328" r="11" fill="#7c3aed"/>
+<text x="518" y="332.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="544" y="319" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#0f172a" font-weight="600" text-anchor="start">append: authorization, admission</text>
+<line x1="520" y1="374" x2="1082" y2="374" stroke="#d97706" stroke-width="1.8" marker-end="url(#ah-d97706)"/>
+<circle cx="518" cy="374" r="11" fill="#d97706"/>
+<text x="518" y="378.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="544" y="365" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#0f172a" font-weight="600" text-anchor="start">seal per-lane permutations (X25519 escrow)</text>
+<text x="544" y="394" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">only the digest stays with B, and is logged</text>
+<line x1="520" y1="438" x2="158" y2="438" stroke="#059669" stroke-width="1.8" marker-end="url(#ah-059669)"/>
+<circle cx="522" cy="438" r="11" fill="#059669"/>
+<text x="522" y="442.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<text x="174" y="429" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#0f172a" font-weight="600" text-anchor="start">Round 1: permuted, affine-masked centroid scores</text>
+<text x="174" y="458" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">a·&lt;q, cπ(j)&gt; + b, a &gt; 0: ranking survives, coordinates do not</text>
+<line x1="150" y1="502" x2="512" y2="502" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ah-2563eb)"/>
+<circle cx="148" cy="502" r="11" fill="#2563eb"/>
+<text x="148" y="506.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<text x="174" y="493" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#0f172a" font-weight="600" text-anchor="start">Round2Authorization + Enc(one-hot selectors), Enc(q ‖ slack)</text>
+<text x="174" y="522" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">single-use ticket from Round 1; ||q&#x27;|| = 1 by construction</text>
+<rect x="285.0" y="550" width="470" height="50" rx="8" fill="#f8fafc" stroke="#64748b" stroke-width="1"/>
+<text x="297.0" y="568" font-family="'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="12" fill="#0f172a" font-weight="400" text-anchor="start">z = m(&lt;c, q&gt; − τ) + Σ rⱼ sⱼ(sⱼ−1) + r₀(Σsⱼ−1)² + rₙ(||q&#x27;||²−1)</text>
+<text x="297.0" y="586" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="start">invalid selector or inflated norm → noise of random sign; still depth 2</text>
+<line x1="520" y1="634" x2="158" y2="634" stroke="#059669" stroke-width="1.8" marker-end="url(#ah-059669)"/>
+<circle cx="522" cy="634" r="11" fill="#059669"/>
+<text x="522" y="638.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
+<text x="174" y="625" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#0f172a" font-weight="600" text-anchor="start">masked score tiles + signed receipt</text>
+<text x="174" y="654" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">inclusion proofs; A verifies and cosigns the checkpoint</text>
+<rect x="45.0" y="682" width="250" height="50" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1"/>
+<text x="57.0" y="700" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="start">hit → token (request, lane,</text>
+<text x="57.0" y="718" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="start">probe, position, column)</text>
+<line x1="150" y1="766" x2="1082" y2="766" stroke="#d97706" stroke-width="1.8" marker-end="url(#ah-d97706)"/>
+<circle cx="148" cy="766" r="11" fill="#d97706"/>
+<text x="148" y="770.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
+<text x="174" y="757" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#0f172a" font-weight="600" text-anchor="start">DisclosureRequest: token, case opening, query opening, instrument</text>
+<rect x="960.0" y="796" width="260" height="50" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1"/>
+<text x="972.0" y="814" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="start">8 checks incl. escrow digest</text>
+<text x="972.0" y="832" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#0f172a" font-weight="400" text-anchor="start">and plaintext re-check of the hit</text>
+<line x1="1090" y1="880" x2="158" y2="880" stroke="#d97706" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ah-d97706)"/>
+<circle cx="1092" cy="880" r="11" fill="#d97706"/>
+<text x="1092" y="884.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
+<text x="174" y="871" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#0f172a" font-weight="600" text-anchor="start">signed DisclosurePackage: permitted fields only</text>
+<line x1="1090" y1="926" x2="838" y2="926" stroke="#7c3aed" stroke-width="1.8" marker-end="url(#ah-7c3aed)"/>
+<circle cx="1092" cy="926" r="11" fill="#7c3aed"/>
+<text x="1092" y="930.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#ffffff" font-weight="700" text-anchor="middle">9</text>
+<text x="854" y="917" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#0f172a" font-weight="600" text-anchor="start">append decision (digest only)</text>
+</svg>
