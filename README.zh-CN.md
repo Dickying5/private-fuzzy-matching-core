@@ -87,7 +87,7 @@ python -m pytest -q tests
 python scripts/bench_querier_hardening.py --records 1000 --queries 20 --probes 3 --groups 0 4 1
 ```
 
-问责和额度相关测试只需要 `cryptography`；CKKS 测试需要 TenSEAL。C++ 路线（`core_psi/`）需要 volePSI、EMP-toolkit 和 ABY，目前 CI 不构建。
+完整测试共 56 个（含 CKKS 端到端测试和攻击测试），每次推送和 PR 都在 CI 上跑，约一分钟；不装 TenSEAL 时其中 43 个可在一秒内跑完。C++ 路线（`core_psi/`）需要 volePSI、EMP-toolkit 和 ABY，目前 CI 不构建。
 
 ## 许可证
 

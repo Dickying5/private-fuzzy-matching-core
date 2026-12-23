@@ -124,7 +124,7 @@ How to read these numbers:
 | Three-way output with garbled-circuit comparison | Python | open draft PR #3 (reference GC and OT code, needs independent review) |
 | CKKS vs PSI decision record | Python, doc | branch `compare-tracks` |
 
-**Tests.** `python -m pytest -q tests` runs 43 tests in under a second without TenSEAL. With `core_ckks/requirements.txt` installed, the CKKS end-to-end tests run too. CI runs the full suite on every push and pull request.
+**Tests.** The full suite (56 tests, including the CKKS end-to-end and attack tests) runs in CI on every push and pull request, in about a minute. Without TenSEAL, 43 of them run in under a second.
 
 ## Roadmap
 
