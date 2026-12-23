@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="650" viewBox="0 0 1240 650">
+<defs><marker id="ah-059669" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#059669"/></marker><marker id="ah-2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker><marker id="ah-475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect width="1240" height="650" rx="16" fill="#ffffff"/>
+<text x="40" y="52" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#0f172a" font-weight="800" text-anchor="start">Matching pipeline</text>
+<text x="40" y="80" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#475569" font-weight="400" text-anchor="start">One scoring model, two cryptographic back ends. Both are checked against the plaintext decision.</text>
+<rect x="40" y="120" width="185" height="342" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+<rect x="40" y="120" width="6" height="342" rx="3" fill="#64748b"/>
+<text x="60" y="148" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#0f172a" font-weight="700" text-anchor="start">1 · Records</text>
+<text x="60" y="171" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">name in any script:</text>
+<text x="60" y="190" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Latin (accented),</text>
+<text x="60" y="209" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Arabic, Han, Burmese,</text>
+<text x="60" y="228" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Cyrillic, mixed</text>
+<text x="60" y="247" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="60" y="266" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">+ date of birth</text>
+<text x="60" y="285" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">+ city</text>
+<text x="60" y="304" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">+ phone</text>
+<text x="60" y="323" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="60" y="342" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">missing fields OK</text>
+<rect x="245" y="120" width="185" height="342" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+<rect x="245" y="120" width="6" height="342" rx="3" fill="#64748b"/>
+<text x="265" y="148" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#0f172a" font-weight="700" text-anchor="start">2 · Normalize</text>
+<text x="265" y="171" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Unicode folding,</text>
+<text x="265" y="190" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">diacritics stripped</text>
+<text x="265" y="209" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="265" y="228" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">anyascii</text>
+<text x="265" y="247" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">transliteration into</text>
+<text x="265" y="266" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">one matching space</text>
+<text x="265" y="285" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="265" y="304" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">script-variant aliases</text>
+<text x="265" y="323" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">10,000 entities</text>
+<text x="265" y="342" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">→ 15,209 candidates</text>
+<rect x="450" y="120" width="205" height="342" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+<rect x="450" y="120" width="6" height="342" rx="3" fill="#64748b"/>
+<text x="470" y="148" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#0f172a" font-weight="700" text-anchor="start">3 · Encode</text>
+<text x="470" y="171" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">name: char-trigram</text>
+<text x="470" y="190" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">MinHash signature</text>
+<text x="470" y="209" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="470" y="228" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">DOB / city / phone:</text>
+<text x="470" y="247" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">hashed exact blocks</text>
+<text x="470" y="266" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="470" y="285" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">blocks scaled by √wᵢ:</text>
+<text x="470" y="304" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">one dot product =</text>
+<text x="470" y="323" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">S = Σ wᵢ · simᵢ</text>
+<text x="470" y="342" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="470" y="361" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">w = .40 / .25 / .15 / .20</text>
+<line x1="228" y1="270" x2="242" y2="270" stroke="#475569" stroke-width="1.8" marker-end="url(#ah-475569)"/>
+<line x1="433" y1="270" x2="447" y2="270" stroke="#475569" stroke-width="1.8" marker-end="url(#ah-475569)"/>
+<text x="680" y="128" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="700" text-anchor="start">4 · Candidate recall</text>
+<text x="935" y="128" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="700" text-anchor="start">5 · Private scoring</text>
+<rect x="680" y="142" width="235" height="150" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="680" y="142" width="6" height="150" rx="3" fill="#2563eb"/>
+<text x="700" y="170" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="start">Track A: cluster routing</text>
+<text x="700" y="192" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">spherical k-means at B</text>
+<text x="700" y="210" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">Round 1: encrypted query</text>
+<text x="700" y="228" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">vs centroids → top-p</text>
+<text x="700" y="246" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">(rank-only after hardening)</text>
+<rect x="935" y="142" width="265" height="150" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="935" y="142" width="6" height="150" rx="3" fill="#2563eb"/>
+<text x="955" y="170" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="start">CKKS inner product</text>
+<text x="955" y="192" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">encrypted one-hot selector</text>
+<text x="955" y="210" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">clusters padded to max_size</text>
+<text x="955" y="228" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">2D slot-tiled query batches</text>
+<text x="955" y="246" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">m·(score − τ) + validity terms</text>
+<rect x="680" y="312" width="235" height="150" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+<rect x="680" y="312" width="6" height="150" rx="3" fill="#059669"/>
+<text x="700" y="340" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="start">Track B: keyed lookup</text>
+<text x="700" y="362" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">exact necessary-condition</text>
+<text x="700" y="380" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">blocking keys (lossless)</text>
+<text x="700" y="398" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">volePSI RsCpsi: secret-</text>
+<text x="700" y="416" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">shared hit + payload</text>
+<rect x="935" y="312" width="265" height="150" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+<rect x="935" y="312" width="6" height="150" rx="3" fill="#059669"/>
+<text x="955" y="340" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#0f172a" font-weight="700" text-anchor="start">Yao circuit scoring</text>
+<text x="955" y="362" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">ABY / EMP garbled circuits</text>
+<text x="955" y="380" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">exact Q16 integer score</text>
+<text x="955" y="398" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">gray-zone guard [T−G, T+G]</text>
+<text x="955" y="416" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#475569" font-weight="400" text-anchor="start">only the decision bit opens</text>
+<path d="M 657 270 C 668 270, 668 217, 678 217" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ah-2563eb)"/>
+<path d="M 657 270 C 668 270, 668 387, 678 387" fill="none" stroke="#059669" stroke-width="1.8" marker-end="url(#ah-059669)"/>
+<line x1="917" y1="217" x2="932" y2="217" stroke="#2563eb" stroke-width="1.8" marker-end="url(#ah-2563eb)"/>
+<line x1="917" y1="387" x2="932" y2="387" stroke="#059669" stroke-width="1.8" marker-end="url(#ah-059669)"/>
+<rect x="40" y="490" width="1160" height="132" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="60" y="520" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#0f172a" font-weight="700" text-anchor="start">6 · Decision and checks</text>
+<rect x="60" y="534" width="42" height="25" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+<text x="81.0" y="550" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#dc2626" font-weight="600" text-anchor="middle">hit</text>
+<rect x="112" y="534" width="200" height="25" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.2"/>
+<text x="212.0" y="550" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#d97706" font-weight="600" text-anchor="middle">gray zone → human review</text>
+<rect x="322" y="534" width="50" height="25" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.2"/>
+<text x="347.0" y="550" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#059669" font-weight="600" text-anchor="middle">miss</text>
+<text x="430" y="553" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Thresholds are frozen on an entity-disjoint calibration split.</text>
+<text x="60" y="588" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Weighted PSI reproduced a plaintext Q16 full scan on 200/200 queries.</text>
+<text x="60" y="606" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Hardened CKKS gave the same decisions as the legacy path on every synthetic run.</text>
+</svg>
